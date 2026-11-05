@@ -14,7 +14,7 @@ export function BookCta({ doctorId }) {
   if (user?.role === "patient") {
     return (
       <Link
-        href={`/dashboard/appointments?doctor=${doctorId}`}
+        href={`/dashboard/appointments/new?doctor=${doctorId}`}
         className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:bg-primary-strong hover:shadow-md"
       >
         <CalendarCheck className="h-4 w-4" />
