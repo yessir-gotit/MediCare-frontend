@@ -1,9 +1,9 @@
 import { cn } from "@/lib/utils";
 
-const CONTROL =
-  "w-full rounded-lg border border-input bg-card px-3 py-2.5 text-sm text-foreground shadow-sm transition-colors placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60";
+export const CONTROL =
+  "w-full rounded-lg border border-input bg-card px-3.5 py-3 text-sm text-foreground shadow-sm transition-colors placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60";
 
-function Label({ htmlFor, label, hint }) {
+export function Label({ htmlFor, label, hint }) {
   return (
     <div className="flex items-baseline justify-between gap-2">
       <label htmlFor={htmlFor} className="text-sm font-medium text-foreground">

@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { HeartPulse } from "lucide-react";
 import { FormAlert, SubmitButton, TextField } from "@/components/forms/Field";
+import { PasswordField } from "@/components/forms/PasswordField";
+import { AuthShell } from "@/components/auth/AuthShell";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { safeNext } from "@/lib/auth";
 
@@ -58,19 +59,25 @@ export default function LoginPage() {
   };
 
   return (
-    <section className="mx-auto w-full max-w-md px-4 py-14 sm:px-6">
-      <div className="rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
-        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-          <HeartPulse className="h-5 w-5" />
-        </span>
-        <h1 className="mt-4 font-display text-2xl font-semibold tracking-tight text-foreground">
+    <AuthShell
+      eyebrow="Welcome back"
+      headline={
+        <>
+          Pick up your care{" "}
+          <em className="italic">where you left it.</em>
+        </>
+      }
+    >
+      <div className="mx-auto w-full max-w-sm">
+        <h1 className="font-display text-[1.7rem] font-semibold tracking-tight text-foreground">
           Log in
         </h1>
-        <p className="mt-1 mb-6 text-sm text-muted-foreground">
-          Access your appointments, prescriptions, and payment history.
+        <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+          Appointments, prescriptions, and payment history are waiting under the email you
+          booked with.
         </p>
 
-        <form onSubmit={onSubmit} className="space-y-4" noValidate>
+        <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate>
           <FormAlert>{error}</FormAlert>
 
           <TextField
@@ -83,10 +90,9 @@ export default function LoginPage() {
             onChange={update("email")}
             error={errors.email}
           />
-          <TextField
+          <PasswordField
             id="password"
             label="Password"
-            type="password"
             autoComplete="current-password"
             placeholder="Your password"
             value={form.password}
@@ -95,15 +101,23 @@ export default function LoginPage() {
           />
 
           <SubmitButton pending={pending}>Log in</SubmitButton>
+        </form>
 
-          <p className="text-center text-sm text-muted-foreground">
+        <div className="mt-6 border-t border-border pt-4">
+          <p className="text-sm text-muted-foreground">
             New to MediCare Connect?{" "}
             <Link href="/register" className="font-semibold text-primary hover:text-primary-strong">
               Create an account
             </Link>
           </p>
-        </form>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Trouble signing in?{" "}
+            <Link href="/contact" className="font-medium underline underline-offset-4 hover:text-foreground">
+              Contact support
+            </Link>
+          </p>
+        </div>
       </div>
-    </section>
+    </AuthShell>
   );
 }

@@ -4,13 +4,82 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { UserPlus } from "lucide-react";
-import { FormAlert, SelectField, SubmitButton, TextField } from "@/components/forms/Field";
+import { Stethoscope, UserRound } from "lucide-react";
+import { FormAlert, SubmitButton, TextField } from "@/components/forms/Field";
+import { PasswordField } from "@/components/forms/PasswordField";
+import { AuthShell } from "@/components/auth/AuthShell";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { passwordProblem, safeNext } from "@/lib/auth";
+import { cn } from "@/lib/utils";
 
 // Read after mount so the form itself stays prerendered.
 const nextTarget = () => safeNext(new URLSearchParams(window.location.search).get("next"));
+
+const ROLES = [
+  {
+    value: "patient",
+    label: "Patient",
+    detail: "Book visits and keep your records.",
+    icon: UserRound,
+  },
+  {
+    value: "doctor",
+    label: "Doctor",
+    detail: "Publish a profile after verification.",
+    icon: Stethoscope,
+  },
+];
+
+function RoleChoice({ value, onChange }) {
+  return (
+    <fieldset className="space-y-1.5">
+      <legend className="text-sm font-medium text-foreground">I am registering as</legend>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {ROLES.map(({ value: role, label, detail, icon: Icon }) => {
+          const active = value === role;
+          return (
+            <label
+              key={role}
+              className={cn(
+                "cursor-pointer rounded-lg border px-3 py-2.5 transition-colors focus-within:ring-2 focus-within:ring-ring/40",
+                active
+                  ? "border-primary bg-accent/60"
+                  : "border-input hover:border-primary/40 hover:bg-secondary/60"
+              )}
+            >
+              <input
+                type="radio"
+                name="role"
+                value={role}
+                checked={active}
+                onChange={onChange}
+                className="sr-only"
+              />
+              <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <Icon
+                  className={cn("h-4 w-4", active ? "text-primary" : "text-muted-foreground")}
+                  strokeWidth={1.9}
+                />
+                {label}
+              </span>
+              <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
+                {detail}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+function GroupLabel({ children }) {
+  return (
+    <p className="text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+      {children}
+    </p>
+  );
+}
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -72,80 +141,89 @@ export default function RegisterPage() {
   };
 
   return (
-    <section className="mx-auto w-full max-w-md px-4 py-14 sm:px-6">
-      <div className="rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
-        <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">
+    <AuthShell
+      eyebrow="Get started"
+      headline={
+        <>
+          Care that starts <em className="italic">with your name.</em>
+        </>
+      }
+    >
+      <div className="mx-auto w-full max-w-md">
+        <h1 className="font-display text-[1.7rem] font-semibold tracking-tight text-foreground">
           Create your account
         </h1>
-        <p className="mt-1 mb-6 text-sm text-muted-foreground">
-          Patients book in minutes. Doctors join a verification queue reviewed by our admin team.
+        <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+          Patients book in minutes. Doctors join a verification queue reviewed by our admin
+          team.
         </p>
 
-        <form onSubmit={onSubmit} className="space-y-4" noValidate>
+        <form onSubmit={onSubmit} className="mt-6 space-y-5" noValidate>
           <FormAlert>{error}</FormAlert>
 
-          <TextField
-            id="name"
-            label="Full name"
-            autoComplete="name"
-            placeholder="Ayesha Rahman"
-            value={form.name}
-            onChange={update("name")}
-            error={errors.name}
-          />
-          <TextField
-            id="email"
-            label="Email"
-            type="email"
-            autoComplete="email"
-            placeholder="you@example.com"
-            value={form.email}
-            onChange={update("email")}
-            error={errors.email}
-          />
-          <TextField
-            id="photo"
-            label="Photo URL"
-            hint="optional"
-            placeholder="https://…"
-            value={form.photo}
-            onChange={update("photo")}
-            error={errors.photo}
-          />
-          <TextField
-            id="password"
-            label="Password"
-            hint="6+ chars, a number, a special character"
-            type="password"
-            autoComplete="new-password"
-            placeholder="Create a password"
-            value={form.password}
-            onChange={update("password")}
-            error={errors.password}
-          />
-          <SelectField
-            id="role"
-            label="I am registering as"
-            value={form.role}
-            onChange={update("role")}
-          >
-            <option value="patient">Patient — book appointments</option>
-            <option value="doctor">Doctor — publish a profile</option>
-          </SelectField>
+          <div className="space-y-3.5">
+            <GroupLabel>Your details</GroupLabel>
+            <TextField
+              id="name"
+              label="Full name"
+              autoComplete="name"
+              placeholder="Ayesha Rahman"
+              value={form.name}
+              onChange={update("name")}
+              error={errors.name}
+            />
+            <TextField
+              id="email"
+              label="Email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={form.email}
+              onChange={update("email")}
+              error={errors.email}
+            />
+            <TextField
+              id="photo"
+              label="Photo URL"
+              hint="optional"
+              placeholder="https://…"
+              value={form.photo}
+              onChange={update("photo")}
+              error={errors.photo}
+            />
+          </div>
 
-          <SubmitButton pending={pending}>
-            <UserPlus className="h-4 w-4" />
-            Create account
-          </SubmitButton>
+          <div className="space-y-3.5 border-t border-border pt-5">
+            <GroupLabel>Account</GroupLabel>
+            <PasswordField
+              id="password"
+              label="Password"
+              hint="6+ chars, a number, a special character"
+              autoComplete="new-password"
+              placeholder="Create a password"
+              value={form.password}
+              onChange={update("password")}
+              error={errors.password}
+            />
+            <RoleChoice value={form.role} onChange={update("role")} />
+            {form.role === "doctor" && (
+              <p className="rounded-lg bg-secondary px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
+                Doctor profiles stay hidden from patients until an admin verifies your
+                credentials.
+              </p>
+            )}
+          </div>
 
-          <p className="text-center text-sm text-muted-foreground">
-            Already registered?{" "}
-            <Link href="/login" className="font-semibold text-primary hover:text-primary-strong">
-              Log in
-            </Link>
-          </p>
+          <SubmitButton pending={pending}>Create account</SubmitButton>
         </form>
+
+        <p className="mt-6 border-t border-border pt-4 text-sm text-muted-foreground">
+          Already registered?{" "}
+          <Link href="/login" className="font-semibold text-primary hover:text-primary-strong">
+            Log in
+          </Link>
+        </p>
       </div>
-    </section>
+    </AuthShell>
   );
 }

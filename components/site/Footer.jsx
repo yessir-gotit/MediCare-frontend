@@ -142,11 +142,11 @@ export function Footer() {
                 +880 9612-345678
               </a>
             </li>
-            <li className="flex items-center gap-2.5">
-              <Mail className="h-4 w-4 shrink-0 text-primary" />
+            <li className="flex items-start gap-2.5">
+              <Mail className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
               <a
                 href="mailto:support@medicareconnect.example"
-                className="transition-colors hover:text-primary"
+                className="min-w-0 break-words transition-colors hover:text-primary"
               >
                 support@medicareconnect.example
               </a>
