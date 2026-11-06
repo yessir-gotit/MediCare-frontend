@@ -1,9 +1,9 @@
 import { Geist, Source_Serif_4 } from "next/font/google";
-import { Toaster } from "sonner";
 import "./globals.css";
 import { AuthProvider } from "@/components/providers/AuthProvider";
 import { Navbar } from "@/components/site/Navbar";
 import { Footer } from "@/components/site/Footer";
+import { ThemedToaster } from "@/components/site/ThemedToaster";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -41,7 +41,7 @@ export default function RootLayout({ children }) {
           <main className="flex-1">{children}</main>
           <Footer />
         </AuthProvider>
-        <Toaster position="top-center" richColors closeButton />
+        <ThemedToaster />
       </body>
     </html>
   );
