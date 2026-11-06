@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { FormAlert, SubmitButton, TextField } from "@/components/forms/Field";
 import { PasswordField } from "@/components/forms/PasswordField";
 import { AuthShell } from "@/components/auth/AuthShell";
+import { GoogleButton } from "@/components/auth/GoogleButton";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { safeNext } from "@/lib/auth";
 
@@ -102,6 +103,15 @@ export default function LoginPage() {
 
           <SubmitButton pending={pending}>Log in</SubmitButton>
         </form>
+
+        <div className="mt-6 space-y-3">
+          <p className="flex items-center gap-3 text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+            <span className="h-px flex-1 bg-border" />
+            or
+            <span className="h-px flex-1 bg-border" />
+          </p>
+          <GoogleButton />
+        </div>
 
         <div className="mt-6 border-t border-border pt-4">
           <p className="text-sm text-muted-foreground">

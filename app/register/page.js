@@ -8,6 +8,7 @@ import { Stethoscope, UserRound } from "lucide-react";
 import { FormAlert, SubmitButton, TextField } from "@/components/forms/Field";
 import { PasswordField } from "@/components/forms/PasswordField";
 import { AuthShell } from "@/components/auth/AuthShell";
+import { GoogleButton } from "@/components/auth/GoogleButton";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { passwordProblem, safeNext } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -216,6 +217,15 @@ export default function RegisterPage() {
 
           <SubmitButton pending={pending}>Create account</SubmitButton>
         </form>
+
+        <div className="mt-6 space-y-3">
+          <p className="flex items-center gap-3 text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+            <span className="h-px flex-1 bg-border" />
+            or
+            <span className="h-px flex-1 bg-border" />
+          </p>
+          <GoogleButton role={form.role} />
+        </div>
 
         <p className="mt-6 border-t border-border pt-4 text-sm text-muted-foreground">
           Already registered?{" "}
