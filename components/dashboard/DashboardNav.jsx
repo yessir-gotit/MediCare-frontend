@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BarChart3,
   CalendarCheck,
   CalendarClock,
   CalendarDays,
@@ -11,13 +12,15 @@ import {
   LayoutDashboard,
   LogOut,
   Star,
+  Stethoscope,
   User,
+  Users,
 } from "lucide-react";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { initials } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-// Only routes that exist are linked; the admin module adds its group in phase 9.
+// One group per role; the admin module landed in phase 9.
 const GROUPS = {
   patient: [
     { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
@@ -33,7 +36,14 @@ const GROUPS = {
     { href: "/dashboard/prescriptions", label: "Prescriptions", icon: FileText },
     { href: "/dashboard/profile", label: "Profile", icon: User },
   ],
-  admin: [{ href: "/dashboard", label: "Overview", icon: LayoutDashboard }],
+  admin: [
+    { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+    { href: "/dashboard/users", label: "Users", icon: Users },
+    { href: "/dashboard/doctors", label: "Doctors", icon: Stethoscope },
+    { href: "/dashboard/all-appointments", label: "Appointments", icon: CalendarCheck },
+    { href: "/dashboard/payment-management", label: "Payments", icon: CreditCard },
+    { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3 },
+  ],
 };
 
 export function DashboardNav() {

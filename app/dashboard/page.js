@@ -4,13 +4,16 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  BarChart3,
   CalendarCheck,
   CalendarClock,
   CreditCard,
   FileText,
   ShieldCheck,
   Star,
+  Stethoscope,
   User,
+  Users,
 } from "lucide-react";
 import { StatusBadge } from "@/components/dashboard/StatusBadge";
 import { ErrorState } from "@/components/dashboard/DataStates";
@@ -30,12 +33,8 @@ const ROLE_COPY = {
   },
   admin: {
     label: "Admin",
-    blurb: "Verify doctors, moderate accounts, and watch platform activity from one place.",
-    upcoming: [
-      { icon: ShieldCheck, text: "Doctor verification queue" },
-      { icon: User, text: "User management and suspensions" },
-      { icon: CalendarCheck, text: "All appointments and payments" },
-    ],
+    blurb:
+      "Moderate accounts, approve doctors, and keep an eye on every appointment and payment on the platform.",
   },
 };
 
@@ -63,7 +62,7 @@ function Greeting({ user, label, children }) {
   );
 }
 
-function StatCard({ href, icon: Icon, label, value }) {
+function StatCard({ href, icon: Icon, label, value, hint }) {
   return (
     <Link
       href={href}
@@ -77,6 +76,7 @@ function StatCard({ href, icon: Icon, label, value }) {
       </div>
       <p className="mt-3 font-display text-2xl font-semibold tabular-nums text-foreground">{value}</p>
       <p className="mt-0.5 text-sm text-muted-foreground">{label}</p>
+      {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
     </Link>
   );
 }
@@ -230,10 +230,140 @@ function DoctorOverview({ user }) {
   );
 }
 
+function AdminOverview({ user }) {
+  const { token } = useAuth();
+  const [stats, setStats] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError("");
+    try {
+      const res = await apiRequest("/stats/admin", { token });
+      setStats(res.data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  return (
+    <div className="space-y-8">
+      <Greeting user={user} label="Admin">
+        <Link
+          href="/dashboard/profile"
+          className="inline-flex h-10 items-center gap-1.5 rounded-full border border-border px-4 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-accent"
+        >
+          <User className="h-4 w-4" aria-hidden="true" />
+          Edit profile
+        </Link>
+      </Greeting>
+
+      {error && <ErrorState message={error} onRetry={load} />}
+
+      {loading || !stats ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-32 animate-pulse rounded-xl border border-border bg-secondary/60" />
+          ))}
+        </div>
+      ) : (
+        <>
+          {stats.pendingDoctors > 0 ? (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3.5"
+            >
+              <p className="flex items-center gap-2 text-sm text-amber-800">
+                <StatusBadge value="pending" />
+                {stats.pendingDoctors} doctor profile{stats.pendingDoctors === 1 ? " is" : "s are"}{" "}
+                waiting for verification.
+              </p>
+              <Link
+                href="/dashboard/doctors"
+                className="rounded-full border border-amber-500/40 px-3.5 py-1.5 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-500/10"
+              >
+                Open verification queue
+              </Link>
+            </div>
+          ) : null}
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard
+              href="/dashboard/users"
+              icon={Users}
+              label="Accounts"
+              value={stats.totalUsers}
+              hint={`${stats.totalPatients} patient${stats.totalPatients === 1 ? "" : "s"}`}
+            />
+            <StatCard
+              href="/dashboard/doctors"
+              icon={Stethoscope}
+              label="Doctors"
+              value={stats.totalDoctors}
+              hint={`${stats.verifiedDoctors} verified · ${stats.pendingDoctors} pending`}
+            />
+            <StatCard
+              href="/dashboard/all-appointments"
+              icon={CalendarCheck}
+              label="Appointments"
+              value={stats.totalAppointments}
+              hint={`${stats.pendingAppointments} awaiting a doctor`}
+            />
+            <StatCard
+              href="/dashboard/payment-management"
+              icon={CreditCard}
+              label="Revenue collected"
+              value={formatFee(stats.totalRevenue)}
+              hint={`${stats.totalReviews} review${stats.totalReviews === 1 ? "" : "s"}`}
+            />
+          </div>
+
+          <section className="rounded-xl border border-border bg-card p-6">
+            <p className="font-display text-lg font-semibold text-foreground">Platform activity</p>
+            <dl className="mt-4 grid gap-4 border-t border-border pt-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                ["Pending", stats.pendingAppointments],
+                ["Accepted", stats.acceptedAppointments],
+                ["Completed", stats.completedAppointments],
+                ["Cancelled or rejected", stats.rejectedAppointments + stats.cancelledAppointments],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                    {label}
+                  </dt>
+                  <dd className="mt-1 font-display text-xl font-semibold tabular-nums text-foreground">
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <Link
+              href="/dashboard/analytics"
+              className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-primary transition-colors hover:text-primary-strong"
+            >
+              <BarChart3 className="h-4 w-4" aria-hidden="true" />
+              Open analytics
+            </Link>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function DashboardPage() {
   const { user } = useAuth();
 
   if (user.role === "doctor") return <DoctorOverview user={user} />;
+  if (user.role === "admin") return <AdminOverview user={user} />;
 
   const copy = ROLE_COPY[user.role] ?? ROLE_COPY.patient;
 

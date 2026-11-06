@@ -5,6 +5,8 @@ const TONES = {
   unpaid: "border-amber-500/30 bg-amber-500/10 text-amber-700",
   accepted: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700",
   verified: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700",
+  active: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700",
+  suspended: "border-destructive/30 bg-destructive/10 text-destructive",
   completed: "border-sky-500/30 bg-sky-500/10 text-sky-700",
   paid: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700",
   succeeded: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700",
