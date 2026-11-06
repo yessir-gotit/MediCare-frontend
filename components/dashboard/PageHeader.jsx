@@ -1,4 +1,15 @@
+"use client";
+
+import { useEffect } from "react";
+import { SITE_NAME } from "@/lib/utils";
+
 export function PageHeader({ title, subtitle, action }) {
+  // Dashboard pages are client components and cannot export metadata, so the
+  // tab title is set here — every dashboard route renders a PageHeader.
+  useEffect(() => {
+    if (title) document.title = `${title} · ${SITE_NAME}`;
+  }, [title]);
+
   return (
     <header className="mb-7 flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">

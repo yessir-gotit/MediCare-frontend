@@ -4,6 +4,7 @@ import { AuthProvider } from "@/components/providers/AuthProvider";
 import { Navbar } from "@/components/site/Navbar";
 import { Footer } from "@/components/site/Footer";
 import { ThemedToaster } from "@/components/site/ThemedToaster";
+import { SITE_NAME } from "@/lib/utils";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -19,7 +20,7 @@ const sourceSerif = Source_Serif_4({
 export const metadata = {
   title: {
     default: "MediCare Connect — Book verified doctors, pay securely",
-    template: "%s · MediCare Connect",
+    template: `%s · ${SITE_NAME}`,
   },
   description:
     "Find admin-verified specialists by fee, experience, and patient rating. Book a slot, pay securely, and receive your prescription — all in one place.",
