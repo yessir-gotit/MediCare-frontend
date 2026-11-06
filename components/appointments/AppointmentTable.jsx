@@ -119,7 +119,7 @@ export function AppointmentTable({ rows, token, payingId, onPay, onPaid, onCance
                     <td className="px-4 py-3.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <StatusBadge value={appt.appointmentStatus} />
-                        {open && appt.paymentStatus !== "paid" && <StatusBadge value={appt.paymentStatus} />}
+                        {open && <StatusBadge value={appt.paymentStatus} />}
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5">
@@ -159,7 +159,7 @@ export function AppointmentTable({ rows, token, payingId, onPay, onPaid, onCance
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <StatusBadge value={appt.appointmentStatus} />
-                {open && appt.paymentStatus !== "paid" && <StatusBadge value={appt.paymentStatus} />}
+                {open && <StatusBadge value={appt.paymentStatus} />}
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-border/70 pt-3">
                 <Actions appt={appt} {...actions} />
