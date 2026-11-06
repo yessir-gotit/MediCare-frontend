@@ -9,6 +9,7 @@ const ROLE_COPY = {
   patient: {
     label: "Patient",
     blurb: "Book verified specialists, pay securely, and keep every prescription in one place.",
+    action: { href: "/find-doctors", label: "Find doctors" },
     upcoming: [
       { icon: CalendarCheck, text: "Upcoming and past appointments" },
       { icon: CreditCard, text: "Payment history and receipts" },
@@ -83,19 +84,15 @@ export default function DashboardPage() {
       </section>
 
       <div className="flex flex-wrap gap-3">
-        <Link
-          href="/find-doctors"
-          className="inline-flex h-11 items-center gap-1.5 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-strong"
-        >
-          Find doctors
-          <ArrowRight className="h-4 w-4" />
-        </Link>
-        <Link
-          href="/dashboard/profile"
-          className="inline-flex h-11 items-center rounded-full border border-border px-5 text-sm font-semibold text-foreground transition-colors hover:bg-secondary"
-        >
-          My profile
-        </Link>
+        {copy.action ? (
+          <Link
+            href={copy.action.href}
+            className="inline-flex h-11 items-center gap-1.5 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-strong"
+          >
+            {copy.action.label}
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        ) : null}
       </div>
     </div>
   );
