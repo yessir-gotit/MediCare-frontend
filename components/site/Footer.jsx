@@ -146,7 +146,7 @@ export function Footer() {
               <Mail className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
               <a
                 href="mailto:support@medicareconnect.example"
-                className="min-w-0 break-words transition-colors hover:text-primary"
+                className="min-w-0 break-words text-[13px] transition-colors hover:text-primary"
               >
                 support@medicareconnect.example
               </a>
