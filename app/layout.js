@@ -25,6 +25,9 @@ export const metadata = {
     "Find admin-verified specialists by fee, experience, and patient rating. Book a slot, pay securely, and receive your prescription — all in one place.",
 };
 
+// Runs before first paint so a dark-mode reload never flashes the light theme.
+const themeScript = `try{var t=localStorage.getItem("theme");var d=t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.classList.toggle("dark",d)}catch(e){}`;
+
 export default function RootLayout({ children }) {
   return (
     <html
@@ -32,6 +35,7 @@ export default function RootLayout({ children }) {
       className={`${geistSans.variable} ${sourceSerif.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col font-sans">
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <AuthProvider>
           <Navbar />
           <main className="flex-1">{children}</main>
