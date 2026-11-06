@@ -1,9 +1,21 @@
 "use client";
 
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CalendarCheck, CreditCard, FileText, ShieldCheck, Star, User } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarCheck,
+  CalendarClock,
+  CreditCard,
+  FileText,
+  ShieldCheck,
+  Star,
+  User,
+} from "lucide-react";
+import { StatusBadge } from "@/components/dashboard/StatusBadge";
+import { ErrorState } from "@/components/dashboard/DataStates";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { initials } from "@/lib/api";
+import { apiRequest, formatFee, initials } from "@/lib/api";
 
 const ROLE_COPY = {
   patient: {
@@ -14,15 +26,6 @@ const ROLE_COPY = {
       { icon: CalendarCheck, text: "Upcoming and past appointments" },
       { icon: CreditCard, text: "Payment history and receipts" },
       { icon: Star, text: "Reviews you left after a completed visit" },
-    ],
-  },
-  doctor: {
-    label: "Doctor",
-    blurb: "Publish your schedule, accept requests, and issue prescriptions after the visit.",
-    upcoming: [
-      { icon: CalendarCheck, text: "Appointment requests waiting on you" },
-      { icon: FileText, text: "Prescriptions you issued" },
-      { icon: ShieldCheck, text: "Verification status of your public profile" },
     ],
   },
   admin: {
@@ -36,37 +39,215 @@ const ROLE_COPY = {
   },
 };
 
-export default function DashboardPage() {
-  const { user } = useAuth();
-  const copy = ROLE_COPY[user.role] ?? ROLE_COPY.patient;
+function Greeting({ user, label, children }) {
+  return (
+    <header className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex items-center gap-4">
+        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 font-display text-lg font-semibold text-primary">
+          {initials(user.name)}
+        </span>
+        <div>
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">
+            Hello, {user.name}
+          </h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-accent-foreground">
+              {label}
+            </span>{" "}
+            · {user.status === "suspended" ? "Account suspended" : "Account active"}
+          </p>
+        </div>
+      </div>
+      {children}
+    </header>
+  );
+}
+
+function StatCard({ href, icon: Icon, label, value }) {
+  return (
+    <Link
+      href={href}
+      className="group rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/40 hover:bg-accent/40"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <Icon className="h-4 w-4" aria-hidden="true" />
+        </span>
+        <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" aria-hidden="true" />
+      </div>
+      <p className="mt-3 font-display text-2xl font-semibold tabular-nums text-foreground">{value}</p>
+      <p className="mt-0.5 text-sm text-muted-foreground">{label}</p>
+    </Link>
+  );
+}
+
+function DoctorOverview({ user }) {
+  const { token } = useAuth();
+  const [doctor, setDoctor] = useState(null);
+  const [appointments, setAppointments] = useState([]);
+  const [prescriptions, setPrescriptions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError("");
+    try {
+      const [profile, appts, rxs] = await Promise.all([
+        apiRequest("/doctors/me", { token }).catch(() => null),
+        apiRequest("/appointments/mine?limit=100", { token }),
+        apiRequest("/prescriptions/mine?limit=50", { token }),
+      ]);
+      setDoctor(profile?.data ?? null);
+      setAppointments(appts.data ?? []);
+      setPrescriptions(rxs.data ?? []);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const count = (status) =>
+    appointments.filter((appt) => appt.appointmentStatus === status).length;
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 font-display text-lg font-semibold text-primary">
-            {initials(user.name)}
-          </span>
-          <div>
-            <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">
-              Hello, {user.name}
-            </h1>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-accent-foreground">
-                {copy.label}
-              </span>{" "}
-              · {user.status === "suspended" ? "Account suspended" : "Account active"}
-            </p>
-          </div>
-        </div>
+      <Greeting user={user} label="Doctor">
         <Link
           href="/dashboard/profile"
           className="inline-flex h-10 items-center gap-1.5 rounded-full border border-border px-4 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-accent"
         >
-          <User className="h-4 w-4" />
+          <User className="h-4 w-4" aria-hidden="true" />
           Edit profile
         </Link>
-      </header>
+      </Greeting>
+
+      {error && <ErrorState message={error} onRetry={load} />}
+
+      {loading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-32 animate-pulse rounded-xl border border-border bg-secondary/60" />
+          ))}
+        </div>
+      ) : (
+        <>
+          {doctor && doctor.verificationStatus !== "verified" ? (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3.5"
+            >
+              <p className="text-sm text-amber-800">
+                {doctor.verificationStatus === "rejected"
+                  ? "Your profile was rejected. Update your practice details and wait for the admin review."
+                  : "Your profile is pending admin verification, so patients cannot find you yet."}
+              </p>
+              <Link
+                href="/dashboard/schedule"
+                className="rounded-full border border-amber-500/40 px-3.5 py-1.5 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-500/10"
+              >
+                Review practice details
+              </Link>
+            </div>
+          ) : null}
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard href="/dashboard/requests" icon={CalendarClock} label="Requests to answer" value={count("pending")} />
+            <StatCard href="/dashboard/requests" icon={CalendarCheck} label="Accepted visits" value={count("accepted")} />
+            <StatCard href="/dashboard/requests" icon={ShieldCheck} label="Completed visits" value={count("completed")} />
+            <StatCard href="/dashboard/prescriptions" icon={FileText} label="Prescriptions issued" value={prescriptions.length} />
+          </div>
+
+          {doctor ? (
+            <section className="rounded-xl border border-border bg-card p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-display text-lg font-semibold text-foreground">
+                    {doctor.doctorName}
+                  </p>
+                  <p className="mt-0.5 text-sm text-muted-foreground">
+                    {doctor.specialization} · {doctor.hospitalName}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge value={doctor.verificationStatus} />
+                  <span className="rounded-full bg-secondary px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    {formatFee(doctor.consultationFee)}
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                    <Star className="h-3 w-3 fill-primary text-primary" aria-hidden="true" />
+                    {doctor.totalReviews
+                      ? `${Number(doctor.avgRating).toFixed(1)} · ${doctor.totalReviews}`
+                      : "No reviews yet"}
+                  </span>
+                </div>
+              </div>
+              <dl className="mt-5 grid gap-4 border-t border-border pt-4 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                    Working days
+                  </dt>
+                  <dd className="mt-1 text-foreground">
+                    {doctor.availableDays?.length ? doctor.availableDays.join(" · ") : "Not set yet"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                    Time slots
+                  </dt>
+                  <dd className="mt-1 text-foreground">
+                    {doctor.availableSlots?.length ? doctor.availableSlots.join(" · ") : "Not set yet"}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          ) : (
+            <section className="rounded-xl border border-dashed border-border bg-card p-6">
+              <p className="font-display text-base font-semibold text-foreground">
+                Finish your doctor profile
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Add your specialization, fee, and weekly schedule so patients can book you.
+              </p>
+              <Link
+                href="/dashboard/schedule"
+                className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-strong"
+              >
+                Set up schedule
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+export default function DashboardPage() {
+  const { user } = useAuth();
+
+  if (user.role === "doctor") return <DoctorOverview user={user} />;
+
+  const copy = ROLE_COPY[user.role] ?? ROLE_COPY.patient;
+
+  return (
+    <div className="space-y-8">
+      <Greeting user={user} label={copy.label}>
+        <Link
+          href="/dashboard/profile"
+          className="inline-flex h-10 items-center gap-1.5 rounded-full border border-border px-4 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-accent"
+        >
+          <User className="h-4 w-4" aria-hidden="true" />
+          Edit profile
+        </Link>
+      </Greeting>
 
       <section className="rounded-xl border border-border bg-card p-6">
         <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">{copy.blurb}</p>

@@ -4,7 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   CalendarCheck,
+  CalendarClock,
+  CalendarDays,
   CreditCard,
+  FileText,
   LayoutDashboard,
   LogOut,
   Star,
@@ -14,7 +17,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { initials } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-// Only routes that exist are linked; doctor and admin modules add their groups.
+// Only routes that exist are linked; the admin module adds its group in phase 9.
 const GROUPS = {
   patient: [
     { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
@@ -23,7 +26,13 @@ const GROUPS = {
     { href: "/dashboard/reviews", label: "Reviews", icon: Star },
     { href: "/dashboard/profile", label: "Profile", icon: User },
   ],
-  doctor: [{ href: "/dashboard", label: "Overview", icon: LayoutDashboard }],
+  doctor: [
+    { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+    { href: "/dashboard/requests", label: "Requests", icon: CalendarClock },
+    { href: "/dashboard/schedule", label: "Schedule", icon: CalendarDays },
+    { href: "/dashboard/prescriptions", label: "Prescriptions", icon: FileText },
+    { href: "/dashboard/profile", label: "Profile", icon: User },
+  ],
   admin: [{ href: "/dashboard", label: "Overview", icon: LayoutDashboard }],
 };
 
