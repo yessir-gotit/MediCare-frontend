@@ -104,7 +104,8 @@ Without those variables the form still works — the upload button disables itse
 |---|---|
 | `/dashboard` | all three (role-specific overview) |
 | `/dashboard/appointments`, `/appointments/new`, `/appointments/reschedule`, `/payments`, `/reviews` | patient |
-| `/dashboard/prescriptions`, `/dashboard/requests`, `/schedule` | doctor (publish) / patient (download) |
+| `/dashboard/prescriptions` | doctor (publish) and patient (download) |
+| `/dashboard/requests`, `/dashboard/schedule` | doctor only |
 | `/dashboard/users`, `/doctors`, `/all-appointments`, `/payment-management`, `/analytics` | admin |
 | `/dashboard/profile` | all three |
 
@@ -169,12 +170,22 @@ Rescheduling keeps the current visit in the page header but starts the new date 
 
 - `npm run lint` clean, `npm run build` passes with all 25 routes prerendered (static or partial-prerender)
 - `npm test` covers the shared date/slot/review-gate rules in `lib/appointments.js`
-- `node --test e2e/prescriptions-and-booking.spec.mjs` (from the repo root) drives the real browser flow against isolated local services. It needs:
-  - the backend dependencies installed (`npm --prefix backend install`, Chromium via `npx playwright install --only-shell chromium`) and Poppler (`pdfinfo`, `pdftotext`) on `PATH`;
+- `node --test frontend/e2e/prescriptions-and-booking.spec.mjs` drives the real browser flow. Run it **from the workspace root containing `frontend/` and `backend/`** (the directory above this README); every command below is copyable from there:
+
+  ```bash
+  npm --prefix frontend ci
+  npm --prefix backend ci
+  (cd backend && npx playwright install --only-shell chromium)   # Chromium; Poppler must be on PATH
+  node --test frontend/e2e/prescriptions-and-booking.spec.mjs
+  ```
+
+  It needs:
+  - Poppler (`pdfinfo`, `pdftotext`) on `PATH`;
   - ports 5000 and 3000 free — the spec refuses to start otherwise;
   - either a loopback `TEST_MONGODB_URI` whose database name starts with `medicare_test_`, or nothing at all, in which case it boots a throwaway `mongodb-memory-server` instance. A non-loopback URI or a normal database name is rejected before anything is written;
   - it builds the frontend itself (skip with `E2E_SKIP_BUILD=1` when `.next` is already built against `http://localhost:5000/api/v1`) and starts `next start`, the backend, Chromium and its own fixtures, then tears everything down.
-  It covers: Saturday enabled / Sunday and past disabled / today enabled when worked, previous-month control disabled on the current month, booking without Stripe payment, rescheduling to another offered day with the date persisted, a stale slot returning `409`, the doctor publishing two medication rows, the patient downloading a real PDF (filename, `%PDF-` magic, Poppler text), a mocked `503` with retry, a pre-existing prescription still downloadable, no download UI for admin or signed-out users, and no horizontal overflow at 390px with disabled days outside the tab order.
+
+  It covers: Saturday enabled / Sunday and past disabled / today enabled when worked, the date group describing its own error with the month as a heading and full-year day labels, previous-month control disabled on the current month, booking without Stripe payment, a known visit rescheduled to another offered day and time and verified by id, a stale slot returning `409`, the doctor publishing two medication rows, the patient downloading a real PDF (filename, `%PDF-` magic, Poppler text), a mocked `503` with retry, a pre-existing prescription still downloadable, no download UI for admin or signed-out users, and no horizontal overflow at 390px with disabled days outside the tab order.
 - An earlier Playwright run against `next start` covers: home data sections, search/sort/pagination/empty state, doctor detail title, the 404 page, patient login, booking a slot, paying it with a Stripe test card in the browser, session survival after a hard reload, the route guard when signed out, the doctor and admin dashboards, role isolation, Recharts geometry, zero console errors, and no horizontal overflow at 1440 / 768 / 390 px
 
 ## Deployment
