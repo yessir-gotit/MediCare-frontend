@@ -238,6 +238,14 @@ async function signIn(email) {
 // Set by the booking scenario: the visit the reschedule scenario moves.
 const bookedVisit = { id: null, day: null };
 
+// The suite must never reach a real payment provider, whatever the parent
+// environment or .env files say.
+const NO_PAYMENTS = {
+  STRIPE_SECRET_KEY: "",
+  STRIPE_WEBHOOK_SECRET: "",
+  NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "",
+};
+
 test.before(async () => {
   if (await pickPortFree(`${BACKEND_URL}/health`)) throw new Error("port 5000 is already in use");
   if (await pickPortFree(FRONTEND_URL)) throw new Error("port 3000 is already in use");
@@ -262,6 +270,8 @@ test.before(async () => {
       MONGODB_URI: dbUri,
       JWT_SECRET: "e2e-secret",
       CLIENT_URL: FRONTEND_URL,
+      STRIPE_SECRET_KEY: NO_PAYMENTS.STRIPE_SECRET_KEY,
+      STRIPE_WEBHOOK_SECRET: NO_PAYMENTS.STRIPE_WEBHOOK_SECRET,
     },
     stdio: "ignore",
   });
@@ -270,7 +280,11 @@ test.before(async () => {
   if (!process.env.E2E_SKIP_BUILD) {
     execFileSync("npm", ["run", "build"], {
       cwd: new URL("..", import.meta.url).pathname,
-      env: { ...process.env, NEXT_PUBLIC_API_URL: `${BACKEND_URL}/api/v1` },
+      env: {
+        ...process.env,
+        NEXT_PUBLIC_API_URL: `${BACKEND_URL}/api/v1`,
+        NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: NO_PAYMENTS.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY,
+      },
       stdio: "ignore",
     });
   }
@@ -324,6 +338,13 @@ test("the calendar disables past and non-working days and books a working Saturd
   const sunday = nextWeekday("Sun");
   const { context, page } = await signIn(mail("patient"));
   try {
+    // No route leaving the browser may create a payment intent, even against a
+    // build that still carries a publishable key (E2E_SKIP_BUILD=1).
+    let intentRequests = 0;
+    await page.route("**/api/v1/payments/**", (route) => {
+      if (route.request().url().includes("/payments/create-intent")) intentRequests += 1;
+      return route.abort();
+    });
     await page.goto(`${APT}/new?doctor=${fixtures.bookingDoctor._id}`);
     await page.getByText("Dr. E2E Booking").first().waitFor();
 
@@ -359,6 +380,9 @@ test("the calendar disables past and non-working days and books a working Saturd
       (a) => a.appointmentDate === utcDate(saturday) && a.appointmentTime === "10:00 AM"
     );
     assert.ok(booked, "the Saturday booking was created");
+    assert.equal(booked.paymentStatus, "unpaid", "the booking stays unpaid");
+    assert.equal(booked.stripePaymentIntentId, undefined, "no payment intent was recorded");
+    assert.equal(intentRequests, 0, "the booking never asked for a payment intent");
     bookedVisit.id = booked._id;
     bookedVisit.day = saturday;
   } finally {
