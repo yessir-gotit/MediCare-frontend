@@ -225,8 +225,8 @@ async function signIn(email) {
   return { context, page };
 }
 
-const dayButton = dayCell;
-const bookedVisit = { id: null };
+// Set by the booking scenario: the visit the reschedule scenario moves.
+const bookedVisit = { id: null, day: null };
 
 test.before(async () => {
   if (await pickPortFree(`${BACKEND_URL}/health`)) throw new Error("port 5000 is already in use");
@@ -313,6 +313,19 @@ test("the calendar disables past and non-working days and books a working Saturd
     await page.getByRole("button", { name: "Request appointment" }).click();
     await page.getByText("Slot reserved").first().waitFor();
     assert.match(page.url(), /appointments\/new/);
+
+    // Remember this visit so the reschedule test can target exactly this record.
+    const token = await page.evaluate(() => window.localStorage.getItem("medicare.token"));
+    const res = await fetch(`${BACKEND_URL}/api/v1/appointments/mine?limit=100`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const { data } = await res.json();
+    const booked = data.find(
+      (a) => a.appointmentDate === utcDate(saturday) && a.appointmentTime === "10:00 AM"
+    );
+    assert.ok(booked, "the Saturday booking was created");
+    bookedVisit.id = booked._id;
+    bookedVisit.day = saturday;
   } finally {
     await context.close();
   }
@@ -469,33 +482,44 @@ test("signed-out and admin users get no patient download UI", async () => {
   }
 });
 
-test("the reschedule calendar moves a visit to another offered day", async () => {
+test("the reschedule calendar moves a known visit to another offered day and time", async () => {
+  assert.ok(bookedVisit.id, "the booking scenario saved the visit id");
   const saturday = addDays(nextWeekday("Sat"), 7);
   const { context, page } = await signIn(mail("patient"));
   try {
-    await page.goto(APT);
-    await page.getByRole("link", { name: "Reschedule" }).first().click();
+    await page.goto(`${APT}/reschedule?id=${bookedVisit.id}`);
     await page.getByRole("heading", { name: "Reschedule appointment" }).waitFor();
     // The current visit stays visible in the header while the new slot starts blank.
-    await page.getByText(/currently/).first().waitFor();
+    const currentSlot = page.getByText(/currently/).first();
+    await currentSlot.waitFor();
+    const currentText = await currentSlot.textContent();
+    assert.ok(currentText.includes(dayLabel(bookedVisit.day)), "current visit date is shown");
+    assert.ok(currentText.includes("10:00 AM"), "current visit time is shown");
     assert.equal(await page.getByLabel("Time").inputValue(), "");
+    assert.equal(await page.getByLabel("Time").isDisabled(), true, "time starts disabled");
+    assert.equal(await dateGroup(page).getByRole("button", { pressed: true }).count(), 0, "no day selected");
 
-    if (utcDate(saturday).slice(0, 7) !== utcDate(today()).slice(0, 7))
-      await page.getByRole("button", { name: "Next month" }).click();
-    await dayButton(page, saturday).click();
-    await page.getByLabel("Time").selectOption("10:00 AM");
+    // The shared calendar rules apply before the move: the Sunday is not worked.
+    const sunday = nextWeekday("Sun");
+    await openMonth(page, sunday);
+    assert.equal(await dayCell(page, sunday).count(), 1, "Sunday cell exists");
+    assert.equal(await dayCell(page, sunday).isDisabled(), true, "Sunday is not worked");
+
+    await openMonth(page, saturday);
+    await dayCell(page, saturday).click();
+    await page.getByLabel("Time").selectOption("11:00 AM");
     await page.getByRole("button", { name: "Move appointment" }).click();
     await page.waitForURL(APT);
 
     const token = await page.evaluate(() => window.localStorage.getItem("medicare.token"));
-    const res = await fetch(`${BACKEND_URL}/api/v1/appointments/mine?limit=100`, {
+    const res = await fetch(`${BACKEND_URL}/api/v1/appointments/${bookedVisit.id}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    const { data } = await res.json();
-    assert.ok(
-      data.some((a) => a.appointmentDate === utcDate(saturday) && a.appointmentTime === "10:00 AM"),
-      "rescheduled date persisted"
-    );
+    assert.equal(res.status, 200);
+    const { data: moved } = await res.json();
+    assert.equal(moved._id, bookedVisit.id, "same record moved");
+    assert.equal(moved.appointmentDate, utcDate(saturday), "moved date persisted");
+    assert.equal(moved.appointmentTime, "11:00 AM", "moved time persisted");
   } finally {
     await context.close();
   }
