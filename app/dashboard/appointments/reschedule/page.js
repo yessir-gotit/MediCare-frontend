@@ -31,7 +31,9 @@ function RescheduleForm() {
       const appt = res.data;
       const doctor = await apiGet(`/doctors/${appt.doctorId._id}`);
       setState({ loading: false, error: "", appointment: appt, doctor: doctor.data });
-      setForm({ date: appt.appointmentDate, time: appt.appointmentTime });
+      // The current visit stays in the header; a new date/time starts blank so
+      // an obsolete slot cannot be re-submitted unchanged.
+      setForm({ date: "", time: "" });
     } catch (err) {
       setState({ loading: false, error: err.message, appointment: null, doctor: null });
     }

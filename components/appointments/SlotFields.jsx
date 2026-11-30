@@ -1,39 +1,135 @@
 "use client";
 
-import { SelectField, TextField } from "@/components/forms/Field";
-import { slotsForDate, todayISO } from "@/lib/appointments";
+import { useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { SelectField } from "@/components/forms/Field";
+import {
+  calendarMonth,
+  formatDay,
+  isBookableDate,
+  slotsForDate,
+  todayISO,
+} from "@/lib/appointments";
+import { cn } from "@/lib/utils";
 
-// Date + slot pair shared by booking and rescheduling. The slot list is driven
-// by the doctor's working days so an invalid weekday can never be submitted.
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const NAV =
+  "inline-flex h-8 w-8 items-center justify-center rounded-full border border-border text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40";
+const DAY =
+  "flex h-10 items-center justify-center rounded-lg text-sm tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40";
+
+function monthOf(dateStr) {
+  return /^\d{4}-\d{2}/.test(dateStr ?? "") ? dateStr.slice(0, 7) : null;
+}
+
+function shiftMonth(month, delta) {
+  const [y, m] = month.split("-").map(Number);
+  const next = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return next.toISOString().slice(0, 7);
+}
+
+function monthLabel(month) {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-GB", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+// Month grid shared by booking and rescheduling. Days that are not worked or
+// already past are native disabled buttons, so they cannot be picked at all.
 export function SlotFields({ idPrefix = "slot", doctor, value, onChange, errors = {} }) {
+  const today = todayISO();
+  const currentMonth = today.slice(0, 7);
+  const [month, setMonth] = useState(monthOf(value.date) ?? currentMonth);
   const slots = slotsForDate(doctor, value.date);
   const days = doctor?.availableDays ?? [];
-  // A doctor may edit their schedule after a visit was booked, so keep the
-  // booked slot selectable instead of silently clearing it.
-  const options = value.time && !slots.includes(value.time) ? [value.time, ...slots] : slots;
+  const error = errors.date || errors.time;
+
+  const cells = calendarMonth(month);
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <TextField
-        id={`${idPrefix}-date`}
-        label="Date"
-        type="date"
-        min={todayISO()}
-        value={value.date}
-        hint={days.length ? `Works ${days.join(", ")}` : undefined}
-        error={errors.date}
-        onChange={(event) => onChange({ date: event.target.value, time: "" })}
-      />
+    <div className="space-y-4">
+      <div>
+        <div className="flex items-center justify-between gap-3">
+          <button
+            type="button"
+            className={NAV}
+            aria-label="Previous month"
+            disabled={month <= currentMonth}
+            onClick={() => setMonth(shiftMonth(month, -1))}
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <p aria-live="polite" className="text-sm font-semibold text-foreground">
+            {monthLabel(month)}
+          </p>
+          <button
+            type="button"
+            className={NAV}
+            aria-label="Next month"
+            onClick={() => setMonth(shiftMonth(month, 1))}
+          >
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+        <div
+          role="group"
+          aria-labelledby={`${idPrefix}-date-label`}
+          aria-describedby={`${idPrefix}-date-help`}
+          className="mt-3 grid grid-cols-7 gap-1"
+        >
+          {WEEKDAYS.map((name) => (
+            <div key={name} aria-hidden="true" className="pb-1 text-center text-[11px] font-medium text-muted-foreground">
+              {name.slice(0, 2)}
+            </div>
+          ))}
+          {cells.map((date, index) => {
+            if (!date) return <div key={`pad-${index}`} />;
+            const bookable = isBookableDate(doctor, date, today);
+            const selected = value.date === date;
+            return (
+              <button
+                key={date}
+                type="button"
+                disabled={!bookable}
+                aria-pressed={selected}
+                aria-label={`${formatDay(date)}${bookable ? "" : " (unavailable)"}`}
+                onClick={() => onChange({ date, time: "" })}
+                className={cn(
+                  DAY,
+                  !bookable && "cursor-not-allowed text-muted-foreground/50",
+                  bookable && "text-foreground hover:bg-accent hover:text-accent-foreground",
+                  selected && "bg-primary font-semibold text-primary-foreground hover:bg-primary-strong hover:text-primary-foreground"
+                )}
+              >
+                {Number(date.slice(8))}
+              </button>
+            );
+          })}
+        </div>
+        <p id={`${idPrefix}-date-help`} className="mt-2 text-xs text-muted-foreground">
+          <span id={`${idPrefix}-date-label`}>Date</span> · gray days are past or not in this
+          doctor&apos;s working days{days.length ? ` (${days.join(", ")})` : ""}. Availability is not
+          live; a taken slot is refused when you submit.
+        </p>
+        {error && (
+          <p id={`${idPrefix}-date-error`} className="mt-1 text-xs text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
       <SelectField
         id={`${idPrefix}-time`}
         label="Time"
         value={value.time}
-        disabled={!options.length}
+        disabled={!slots.length}
         error={errors.time}
         onChange={(event) => onChange({ date: value.date, time: event.target.value })}
       >
-        <option value="">{options.length ? "Choose a slot" : "Pick a working day first"}</option>
-        {options.map((slot) => (
+        <option value="">{slots.length ? "Choose a slot" : "Pick a working day first"}</option>
+        {slots.map((slot) => (
           <option key={slot} value={slot}>
             {slot}
           </option>
