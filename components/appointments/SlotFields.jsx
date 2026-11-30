@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { SelectField } from "@/components/forms/Field";
 import {
   calendarMonth,
+  dayNameOf,
   isBookableDate,
   slotsForDate,
   todayISO,
@@ -17,8 +18,10 @@ const NAV =
 const DAY =
   "flex h-10 items-center justify-center rounded-lg text-sm tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40";
 
+// Only a real, not-yet-past date may decide which month the picker opens on.
 function monthOf(dateStr) {
-  return /^\d{4}-\d{2}/.test(dateStr ?? "") ? dateStr.slice(0, 7) : null;
+  const date = dayNameOf(dateStr);
+  return date && dateStr >= todayISO() ? dateStr.slice(0, 7) : null;
 }
 
 // Full accessible name for a day cell, including the year.
@@ -33,14 +36,13 @@ function dayLabel(date) {
 }
 
 function shiftMonth(month, delta) {
-  const [y, m] = month.split("-").map(Number);
-  const next = new Date(Date.UTC(y, m - 1 + delta, 1));
+  const next = new Date(`${month}-01T00:00:00Z`);
+  next.setUTCMonth(next.getUTCMonth() + delta);
   return next.toISOString().slice(0, 7);
 }
 
 function monthLabel(month) {
-  const [y, m] = month.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-GB", {
+  return new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-GB", {
     month: "long",
     year: "numeric",
     timeZone: "UTC",
