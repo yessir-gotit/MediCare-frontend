@@ -4,7 +4,6 @@ import { Fragment } from "react";
 import Link from "next/link";
 import { Clock } from "lucide-react";
 import { StatusBadge } from "@/components/dashboard/StatusBadge";
-import { CheckoutPanel } from "@/components/payments/CheckoutPanel";
 import { canPay, canReview, formatWhen, isOpenAppointment } from "@/lib/appointments";
 import { formatFee, initials } from "@/lib/api";
 
@@ -38,7 +37,7 @@ function When({ appt }) {
   );
 }
 
-function Actions({ appt, payingId, onPay, onCancel, cancellingId, reviewedIds }) {
+function Actions({ appt, onPay, onCancel, cancellingId, reviewedIds }) {
   const doctor = appt.doctorId ?? {};
   const open = isOpenAppointment(appt);
   const reviewable = canReview(appt) && !reviewedIds?.has(appt._id);
@@ -51,7 +50,7 @@ function Actions({ appt, payingId, onPay, onCancel, cancellingId, reviewedIds })
           onClick={() => onPay(appt._id)}
           className="rounded-full bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-strong"
         >
-          {payingId === appt._id ? "Paying…" : "Pay now"}
+          Pay now
         </button>
       ) : null}
       {open ? (
@@ -83,8 +82,8 @@ function Actions({ appt, payingId, onPay, onCancel, cancellingId, reviewedIds })
   );
 }
 
-export function AppointmentTable({ rows, token, payingId, onPay, onPaid, onCancel, cancellingId, reviewedIds }) {
-  const actions = { payingId, onPay, onCancel, cancellingId, reviewedIds };
+export function AppointmentTable({ rows, onPay, onCancel, cancellingId, reviewedIds }) {
+  const actions = { onPay, onCancel, cancellingId, reviewedIds };
 
   return (
     <>
@@ -104,9 +103,15 @@ export function AppointmentTable({ rows, token, payingId, onPay, onPaid, onCance
             {rows.map((appt) => {
               const doctor = appt.doctorId ?? {};
               const open = isOpenAppointment(appt);
+              const unpaid = canPay(appt);
               return (
                 <Fragment key={appt._id}>
-                  <tr className="border-b border-border/70 last:border-0 align-middle hover:bg-secondary/40">
+                  <tr
+                    className={
+                      "border-b border-border/70 last:border-0 align-middle " +
+                      (unpaid ? "bg-primary/[0.06] hover:bg-primary/10" : "hover:bg-secondary/40")
+                    }
+                  >
                     <td className="whitespace-nowrap px-4 py-3.5 font-medium tabular-nums text-foreground">
                       <When appt={appt} />
                     </td>
@@ -128,13 +133,6 @@ export function AppointmentTable({ rows, token, payingId, onPay, onPaid, onCance
                       </div>
                     </td>
                   </tr>
-                  {payingId === appt._id && canPay(appt) ? (
-                    <tr className="border-b border-border/70 bg-secondary/30 last:border-0">
-                      <td colSpan={5} className="px-4 py-4">
-                        <CheckoutPanel appointment={appt} token={token} onPaid={onPaid} />
-                      </td>
-                    </tr>
-                  ) : null}
                 </Fragment>
               );
             })}
@@ -147,7 +145,13 @@ export function AppointmentTable({ rows, token, payingId, onPay, onPaid, onCance
           const doctor = appt.doctorId ?? {};
           const open = isOpenAppointment(appt);
           return (
-            <li key={appt._id} className="rounded-xl border border-border bg-card p-4">
+            <li
+              key={appt._id}
+              className={
+                "rounded-xl border bg-card p-4 " +
+                (canPay(appt) ? "border-primary/40 ring-1 ring-primary/20" : "border-border")
+              }
+            >
               <div className="flex items-start justify-between gap-3">
                 <DoctorCell doctor={doctor} />
                 <p className="shrink-0 text-sm font-semibold tabular-nums text-foreground">
@@ -164,11 +168,6 @@ export function AppointmentTable({ rows, token, payingId, onPay, onPaid, onCance
               <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-border/70 pt-3">
                 <Actions appt={appt} {...actions} />
               </div>
-              {payingId === appt._id && canPay(appt) ? (
-                <div className="mt-3 border-t border-border/70 pt-3">
-                  <CheckoutPanel appointment={appt} token={token} onPaid={onPaid} />
-                </div>
-              ) : null}
             </li>
           );
         })}

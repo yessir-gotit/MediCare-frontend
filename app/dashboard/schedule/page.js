@@ -7,6 +7,7 @@ import { ErrorState } from "@/components/dashboard/DataStates";
 import { PageHeader, SectionLabel } from "@/components/dashboard/PageHeader";
 import { StatusBadge } from "@/components/dashboard/StatusBadge";
 import { TextField } from "@/components/forms/Field";
+import { DocumentUpload } from "@/components/forms/DocumentUpload";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { apiRequest } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -21,12 +22,15 @@ const EMPTY = {
   hospitalName: "",
   availableDays: [],
   availableSlots: [],
+  licenseNumber: "",
+  licenseDocumentUrl: "",
 };
 
 export default function SchedulePage() {
   const { token, user } = useAuth();
   const [existingId, setExistingId] = useState(null);
   const [verification, setVerification] = useState(null);
+  const [verificationNote, setVerificationNote] = useState("");
   const [form, setForm] = useState(EMPTY);
   const [slotDraft, setSlotDraft] = useState("");
   const [errors, setErrors] = useState({});
@@ -43,6 +47,7 @@ export default function SchedulePage() {
       const doctor = res.data;
       setExistingId(doctor._id);
       setVerification(doctor.verificationStatus);
+      setVerificationNote(doctor.verificationNote ?? "");
       setForm({
         specialization: doctor.specialization ?? "",
         qualifications: doctor.qualifications ?? "",
@@ -51,6 +56,8 @@ export default function SchedulePage() {
         hospitalName: doctor.hospitalName ?? "",
         availableDays: doctor.availableDays ?? [],
         availableSlots: doctor.availableSlots ?? [],
+        licenseNumber: doctor.licenseNumber ?? "",
+        licenseDocumentUrl: doctor.licenseDocumentUrl ?? "",
       });
     } catch (err) {
       if (err.status === 404) {
@@ -112,6 +119,8 @@ export default function SchedulePage() {
       nextErrors.consultationFee = "Enter the consultation fee";
     if (!form.availableDays.length) nextErrors.availableDays = "Pick at least one working day";
     if (!form.availableSlots.length) nextErrors.availableSlots = "Add at least one time slot";
+    if (form.licenseNumber.trim().length < 3)
+      nextErrors.licenseNumber = "Your license number is required for verification";
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
 
@@ -123,6 +132,8 @@ export default function SchedulePage() {
       hospitalName: form.hospitalName.trim(),
       availableDays: DAYS.filter((day) => form.availableDays.includes(day)),
       availableSlots: form.availableSlots,
+      licenseNumber: form.licenseNumber.trim(),
+      licenseDocumentUrl: form.licenseDocumentUrl.trim() || undefined,
     };
 
     setPending(true);
@@ -157,6 +168,25 @@ export default function SchedulePage() {
       {error && (
         <div className="mb-6">
           <ErrorState message={error} onRetry={load} />
+        </div>
+      )}
+
+      {verification === "rejected" && (
+        <div role="status" className="mb-6 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3.5">
+          <p className="text-sm font-semibold text-destructive">Verification rejected</p>
+          <p className="mt-1 text-sm leading-relaxed text-destructive/90">
+            {verificationNote ||
+              "An admin could not verify this profile. Check your license details and save again to return to the queue."}
+          </p>
+        </div>
+      )}
+      {verification === "pending" && (
+        <div role="status" className="mb-6 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3.5">
+          <p className="text-sm font-semibold text-amber-700">Waiting for admin review</p>
+          <p className="mt-1 text-sm leading-relaxed text-amber-700/90">
+            Patients cannot book you until your credentials are approved. Keep your license
+            details current while you wait.
+          </p>
         </div>
       )}
 
@@ -215,6 +245,38 @@ export default function SchedulePage() {
                   onChange={set("consultationFee")}
                 />
               </div>
+            </div>
+          </section>
+
+          <section aria-labelledby="credentials-heading">
+            <h2 id="credentials-heading" className="sr-only">
+              Verification credentials
+            </h2>
+            <SectionLabel>Verification credentials</SectionLabel>
+            <div className="grid gap-4 rounded-xl border border-border bg-card p-5 sm:grid-cols-2">
+              <TextField
+                id="licenseNumber"
+                label="Medical license number"
+                hint="checked by admin"
+                placeholder="BMDC-A-12345"
+                value={form.licenseNumber}
+                error={errors.licenseNumber}
+                onChange={set("licenseNumber")}
+              />
+              <DocumentUpload
+                id="licenseDocumentUrl"
+                label="License document"
+                hint="photo or PDF"
+                value={form.licenseDocumentUrl}
+                onChange={(url) => {
+                  setForm((prev) => ({ ...prev, licenseDocumentUrl: url }));
+                  setErrors((prev) => ({ ...prev, licenseDocumentUrl: undefined }));
+                }}
+                error={errors.licenseDocumentUrl}
+              />
+              <p className="text-xs leading-relaxed text-muted-foreground sm:col-span-2">
+                Only admins can see this document. It never appears on your public profile.
+              </p>
             </div>
           </section>
 

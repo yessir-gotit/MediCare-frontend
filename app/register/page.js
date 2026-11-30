@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Stethoscope, UserRound } from "lucide-react";
 import { FormAlert, SubmitButton, TextField } from "@/components/forms/Field";
 import { PasswordField } from "@/components/forms/PasswordField";
+import { DocumentUpload } from "@/components/forms/DocumentUpload";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { GoogleButton } from "@/components/auth/GoogleButton";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -92,13 +93,17 @@ export default function RegisterPage() {
     photo: "",
     password: "",
     role: "patient",
+    licenseNumber: "",
+    licenseDocumentUrl: "",
   });
   const [errors, setErrors] = useState({});
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
-    if (!loading && user) router.replace(nextTarget());
+    // A fresh Google account already has a token but no chosen role yet; the
+    // picker at /register/complete is where that decision belongs.
+    if (!loading && user && user.provider !== "google") router.replace(nextTarget());
   }, [loading, user, router]);
 
   const update = (key) => (event) => {
@@ -115,6 +120,12 @@ export default function RegisterPage() {
       nextErrors.photo = "Photo must be a full http(s) URL";
     const passwordError = passwordProblem(form.password);
     if (passwordError) nextErrors.password = passwordError;
+    if (form.role === "doctor") {
+      if (form.licenseNumber.trim().length < 3)
+        nextErrors.licenseNumber = "Enter your medical license number";
+      if (form.licenseDocumentUrl && !/^https?:\/\/\S+$/.test(form.licenseDocumentUrl.trim()))
+        nextErrors.licenseDocumentUrl = "Enter a full http(s) URL or upload a file";
+    }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
 
@@ -127,10 +138,16 @@ export default function RegisterPage() {
         password: form.password,
         photo: form.photo.trim() || undefined,
         role: form.role,
+        ...(form.role === "doctor"
+          ? {
+              licenseNumber: form.licenseNumber.trim(),
+              licenseDocumentUrl: form.licenseDocumentUrl.trim() || undefined,
+            }
+          : {}),
       });
       toast.success(`Account created — welcome, ${created.name.split(" ")[0]}`);
       if (created.role === "doctor") {
-        toast.info("Doctor profiles stay hidden until an admin verifies them.");
+        toast.info("Your credentials are queued for admin review before your profile goes live.");
       }
       router.replace(nextTarget());
     } catch (err) {
@@ -208,10 +225,31 @@ export default function RegisterPage() {
             />
             <RoleChoice value={form.role} onChange={update("role")} />
             {form.role === "doctor" && (
-              <p className="rounded-lg bg-secondary px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
-                Doctor profiles stay hidden from patients until an admin verifies your
-                credentials.
-              </p>
+              <div className="space-y-3.5 rounded-lg border border-border bg-secondary/40 p-3.5">
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Patients only see you after an admin checks these credentials against the
+                  medical register.
+                </p>
+                <TextField
+                  id="licenseNumber"
+                  label="Medical license number"
+                  placeholder="BMDC-A-12345"
+                  value={form.licenseNumber}
+                  onChange={update("licenseNumber")}
+                  error={errors.licenseNumber}
+                />
+                <DocumentUpload
+                  id="licenseDocumentUrl"
+                  label="License document"
+                  hint="photo or PDF"
+                  value={form.licenseDocumentUrl}
+                  onChange={(url) => {
+                    setForm((prev) => ({ ...prev, licenseDocumentUrl: url }));
+                    setErrors((prev) => ({ ...prev, licenseDocumentUrl: undefined }));
+                  }}
+                  error={errors.licenseDocumentUrl}
+                />
+              </div>
             )}
           </div>
 
@@ -224,7 +262,13 @@ export default function RegisterPage() {
             or
             <span className="h-px flex-1 bg-border" />
           </p>
-          <GoogleButton role={form.role} />
+          <GoogleButton
+            role={form.role}
+            licenseNumber={form.role === "doctor" ? form.licenseNumber.trim() : undefined}
+            licenseDocumentUrl={
+              form.role === "doctor" ? form.licenseDocumentUrl.trim() || undefined : undefined
+            }
+          />
         </div>
 
         <p className="mt-6 border-t border-border pt-4 text-sm text-muted-foreground">

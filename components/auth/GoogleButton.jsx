@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { FormAlert } from "@/components/forms/Field";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -36,10 +37,13 @@ function GoogleMark() {
   );
 }
 
-export function GoogleButton({ role }) {
+export function GoogleButton({ role, licenseNumber, licenseDocumentUrl, next }) {
   const { googleLogin } = useAuth();
+  const router = useRouter();
   const clientRef = useRef(null);
   const roleRef = useRef(role);
+  const nextRef = useRef(next);
+  const credentialsRef = useRef({ licenseNumber, licenseDocumentUrl });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -47,6 +51,14 @@ export function GoogleButton({ role }) {
   useEffect(() => {
     roleRef.current = role;
   }, [role]);
+
+  useEffect(() => {
+    nextRef.current = next;
+  }, [next]);
+
+  useEffect(() => {
+    credentialsRef.current = { licenseNumber, licenseDocumentUrl };
+  }, [licenseNumber, licenseDocumentUrl]);
 
   useEffect(() => {
     if (!CLIENT_ID) return;
@@ -62,8 +74,18 @@ export function GoogleButton({ role }) {
             setBusy(true);
             setError("");
             try {
-              const user = await googleLogin({ accessToken, role: roleRef.current });
+              const user = await googleLogin({
+                accessToken,
+                ...(roleRef.current ? { role: roleRef.current } : {}),
+                ...credentialsRef.current,
+              });
               toast.success(`Signed in as ${user.name.split(" ")[0]}`);
+              if (user.created) {
+                // First Google sign-in: choose what kind of account this is.
+                router.replace(`/register/complete${nextRef.current ? `?next=${encodeURIComponent(nextRef.current)}` : ""}`);
+                return;
+              }
+              router.replace(nextRef.current || "/dashboard");
             } catch (err) {
               setError(err.message);
               toast.error(err.message);
@@ -78,7 +100,7 @@ export function GoogleButton({ role }) {
     return () => {
       cancelled = true;
     };
-  }, [googleLogin]);
+  }, [googleLogin, router]);
 
   const onClick = () => {
     if (!clientRef.current) {

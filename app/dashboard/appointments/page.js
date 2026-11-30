@@ -5,10 +5,11 @@ import Link from "next/link";
 import { CalendarPlus, CalendarX } from "lucide-react";
 import { toast } from "sonner";
 import { AppointmentTable } from "@/components/appointments/AppointmentTable";
+import { PayDialog } from "@/components/payments/PayDialog";
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/dashboard/DataStates";
 import { PageHeader, SectionLabel } from "@/components/dashboard/PageHeader";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { isOpenAppointment } from "@/lib/appointments";
+import { canPay, isOpenAppointment } from "@/lib/appointments";
 import { apiRequest } from "@/lib/api";
 
 const PAGE_LIMIT = 50;
@@ -73,13 +74,16 @@ export default function AppointmentsPage() {
     await load();
   };
 
+  const payingAppt = useMemo(
+    () => items.find((appt) => appt._id === payingId) ?? null,
+    [items, payingId]
+  );
+  const unpaidCount = useMemo(() => items.filter(canPay).length, [items]);
+
   const table = (rows) => (
     <AppointmentTable
       rows={rows}
-      token={token}
-      payingId={payingId}
-      onPay={(id) => setPayingId((current) => (current === id ? null : id))}
-      onPaid={onPaid}
+      onPay={(id) => setPayingId(id)}
       onCancel={cancel}
       cancellingId={cancellingId}
       reviewedIds={reviewedIds}
@@ -101,6 +105,30 @@ export default function AppointmentsPage() {
           </Link>
         }
       />
+
+      {!loading && unpaidCount > 0 ? (
+        <div
+          role="status"
+          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/[0.07] px-4 py-3.5"
+        >
+          <p className="text-sm text-foreground">
+            <span className="font-semibold">
+              {unpaidCount === 1 ? "1 appointment" : `${unpaidCount} appointments`}
+            </span>{" "}
+            awaiting payment — complete checkout to confirm {unpaidCount === 1 ? "your slot" : "the slots"}.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              const first = items.find(canPay);
+              if (first) setPayingId(first._id);
+            }}
+            className="inline-flex h-9 items-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-strong"
+          >
+            Pay now
+          </button>
+        </div>
+      ) : null}
 
       {error && (
         <div className="mb-6">
@@ -155,6 +183,13 @@ export default function AppointmentsPage() {
           </section>
         </div>
       )}
+
+      <PayDialog
+        appointment={payingAppt}
+        token={token}
+        onClose={() => setPayingId(null)}
+        onPaid={onPaid}
+      />
     </>
   );
 }

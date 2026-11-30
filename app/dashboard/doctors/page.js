@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { BadgeCheck, Check, RotateCcw, ShieldX, Stethoscope, X } from "lucide-react";
+import { BadgeCheck, Check, FileText, RotateCcw, ShieldX, Stethoscope, X } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/dashboard/DataStates";
 import { PageHeader, SectionLabel } from "@/components/dashboard/PageHeader";
@@ -90,6 +90,74 @@ function DoctorActions({ doctor, busy, onAction }) {
   );
 }
 
+function Credentials({ doctor }) {
+  const uploaded = doctor.licenseDocumentUrl;
+  const hasAny = doctor.licenseNumber || uploaded;
+
+  if (!hasAny) {
+    return (
+      <p className="mt-3 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700">
+        <ShieldX className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        No license on file. Reject and ask the doctor to add one before approving.
+      </p>
+    );
+  }
+
+  return (
+    <div className="mt-3 rounded-lg border border-border bg-secondary/40 p-3.5">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+        Credentials on file
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        {uploaded ? (
+          <a href={uploaded} target="_blank" rel="noreferrer" className="shrink-0">
+            {/\.pdf(\?|$)/i.test(uploaded) ? (
+              <span className="flex h-14 w-14 items-center justify-center rounded-md border border-border bg-card text-muted-foreground">
+                <FileText className="h-5 w-5" aria-hidden="true" />
+              </span>
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={uploaded}
+                alt={`License document for ${doctor.doctorName}`}
+                className="h-14 w-14 rounded-md border border-border object-cover"
+              />
+            )}
+          </a>
+        ) : null}
+        <div className="min-w-0">
+          <p className="font-mono text-sm font-semibold tabular-nums text-foreground">
+            {doctor.licenseNumber || "No license number"}
+          </p>
+          {uploaded ? (
+            <a
+              href={uploaded}
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs font-medium text-primary hover:underline"
+            >
+              Open document
+            </a>
+          ) : (
+            <p className="text-xs text-muted-foreground">Document not attached</p>
+          )}
+          {doctor.verifiedAt && doctor.verificationStatus !== "pending" ? (
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Last decision {new Date(doctor.verifiedAt).toLocaleDateString("en-GB")}
+            </p>
+          ) : null}
+        </div>
+      </div>
+      {doctor.verificationNote ? (
+        <p className="mt-2.5 border-t border-border/70 pt-2.5 text-xs leading-relaxed text-muted-foreground">
+          <span className="font-semibold text-foreground">Note to doctor:</span>{" "}
+          {doctor.verificationNote}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function PendingCard({ doctor, busy, onAction }) {
   return (
     <li className="rounded-xl border border-border bg-card p-5">
@@ -116,14 +184,14 @@ function PendingCard({ doctor, busy, onAction }) {
         ))}
       </dl>
 
+      <Credentials doctor={doctor} />
+
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border/70 pt-3.5">
         <DoctorActions doctor={doctor} busy={busy} onAction={onAction} />
       </div>
     </li>
   );
-}
-
-function CompactList({ doctors, busy, onAction }) {
+}function CompactList({ doctors, busy, onAction }) {
   return (
     <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
       {doctors.map((doctor) => (
@@ -188,8 +256,15 @@ function VerificationQueue() {
   }, [load]);
 
   const onAction = async (doctor, action) => {
-    if (action === "reject" && !window.confirm(`Reject ${doctor.doctorName}'s verification request?`))
-      return;
+    // Rejecting without a reason leaves the doctor stuck with no way to fix it.
+    let note;
+    if (action === "reject") {
+      note = window.prompt(
+        `Why is ${doctor.doctorName}'s verification being rejected?\nThe doctor sees this and can resubmit.`,
+        "License number could not be verified in the medical register."
+      );
+      if (note === null) return;
+    }
     if (
       action === "cancel-verification" &&
       doctor.verificationStatus === "verified" &&
@@ -199,7 +274,11 @@ function VerificationQueue() {
 
     setBusyId(doctor._id);
     try {
-      await apiRequest(`/doctors/${doctor._id}/${action}`, { method: "PATCH", token });
+      await apiRequest(`/doctors/${doctor._id}/${action}`, {
+        method: "PATCH",
+        token,
+        body: note ? { note: note.trim() } : undefined,
+      });
       toast.success(
         {
           verify: "Doctor verified and now bookable",

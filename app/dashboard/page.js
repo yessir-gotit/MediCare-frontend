@@ -1,14 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
   BarChart3,
   CalendarCheck,
   CalendarClock,
+  CalendarPlus,
   CreditCard,
   FileText,
+  Receipt,
   ShieldCheck,
   Star,
   Stethoscope,
@@ -18,25 +20,9 @@ import {
 import { StatusBadge } from "@/components/dashboard/StatusBadge";
 import { ErrorState } from "@/components/dashboard/DataStates";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { PayDialog } from "@/components/payments/PayDialog";
 import { apiRequest, formatFee, initials } from "@/lib/api";
-
-const ROLE_COPY = {
-  patient: {
-    label: "Patient",
-    blurb: "Book verified specialists, pay securely, and keep every prescription in one place.",
-    action: { href: "/find-doctors", label: "Find doctors" },
-    upcoming: [
-      { icon: CalendarCheck, text: "Upcoming and past appointments" },
-      { icon: CreditCard, text: "Payment history and receipts" },
-      { icon: Star, text: "Reviews you left after a completed visit" },
-    ],
-  },
-  admin: {
-    label: "Admin",
-    blurb:
-      "Moderate accounts, approve doctors, and keep an eye on every appointment and payment on the platform.",
-  },
-};
+import { canPay, formatWhen, isOpenAppointment } from "@/lib/appointments";
 
 function Greeting({ user, label, children }) {
   return (
@@ -78,6 +64,185 @@ function StatCard({ href, icon: Icon, label, value, hint }) {
       <p className="mt-0.5 text-sm text-muted-foreground">{label}</p>
       {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
     </Link>
+  );
+}
+
+// Next open appointment, soonest first. Unpaid ones sort first — the
+// patient owes money before the visit is usable.
+function nextVisit(appointments) {
+  const open = appointments.filter(isOpenAppointment);
+  return (
+    open.find((a) => canPay(a)) ??
+    open.sort((a, b) =>
+      `${a.appointmentDate}${a.appointmentTime}` < `${b.appointmentDate}${b.appointmentTime}` ? -1 : 1
+    )[0] ??
+    null
+  );
+}
+
+function PatientOverview({ user }) {
+  const { token } = useAuth();
+  const [appointments, setAppointments] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [reviews, setReviews] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [payingId, setPayingId] = useState(null);
+
+  const load = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError("");
+    try {
+      const [appts, pays, revs] = await Promise.all([
+        apiRequest("/appointments/mine?limit=100", { token }),
+        apiRequest("/payments/mine?limit=50", { token }).catch(() => ({ data: [] })),
+        apiRequest("/reviews/mine?limit=50", { token }).catch(() => ({ data: [] })),
+      ]);
+      setAppointments(appts.data ?? []);
+      setPayments(pays.data ?? []);
+      setReviews(revs.data ?? []);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const openCount = appointments.filter(isOpenAppointment).length;
+  const unpaid = useMemo(() => appointments.filter(canPay), [appointments]);
+  const next = useMemo(() => nextVisit(appointments), [appointments]);
+  const paidTotal = useMemo(
+    () => payments.reduce((sum, p) => sum + (p.amount ?? 0), 0),
+    [payments]
+  );
+  const payingAppt = useMemo(
+    () => appointments.find((a) => a._id === payingId) ?? null,
+    [appointments, payingId]
+  );
+
+  return (
+    <div className="space-y-8">
+      <Greeting user={user} label="Patient">
+        <Link
+          href="/find-doctors"
+          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-strong"
+        >
+          <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+          New appointment
+        </Link>
+      </Greeting>
+
+      {error && <ErrorState message={error} onRetry={load} />}
+
+      {loading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-32 animate-pulse rounded-xl border border-border bg-secondary/60" />
+          ))}
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard href="/dashboard/appointments" icon={CalendarCheck} label="Upcoming visits" value={openCount} />
+            <StatCard href="/dashboard/appointments" icon={Receipt} label="Payments due" value={unpaid.length} hint={unpaid.length ? "Complete checkout to confirm your slots" : undefined} />
+            <StatCard href="/dashboard/payments" icon={CreditCard} label="Paid so far" value={formatFee(paidTotal)} hint={`${payments.length} receipt${payments.length === 1 ? "" : "s"}`} />
+            <StatCard href="/dashboard/reviews" icon={Star} label="Reviews left" value={reviews.length} />
+          </div>
+
+          {unpaid.length > 0 && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/[0.07] px-4 py-3.5"
+            >
+              <p className="text-sm text-foreground">
+                <span className="font-semibold">
+                  {unpaid.length === 1 ? "1 appointment" : `${unpaid.length} appointments`}
+                </span>{" "}
+                awaiting payment — complete checkout to confirm {unpaid.length === 1 ? "your slot" : "the slots"}.
+              </p>
+              <button
+                type="button"
+                onClick={() => setPayingId(unpaid[0]._id)}
+                className="inline-flex h-9 items-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-strong"
+              >
+                Pay now
+              </button>
+            </div>
+          )}
+
+          {next ? (
+            <section className="rounded-xl border border-border bg-card p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">
+                    Next visit
+                  </p>
+                  <p className="mt-1 font-display text-lg font-semibold text-foreground">
+                    {next.doctorId?.doctorName ?? "Doctor unavailable"}
+                  </p>
+                  <p className="mt-0.5 text-sm text-muted-foreground">
+                    {formatWhen(next.appointmentDate, next.appointmentTime)} ·{" "}
+                    {next.doctorId?.specialization}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge value={next.appointmentStatus} />
+                  <StatusBadge value={next.paymentStatus} />
+                  <span className="rounded-full bg-secondary px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
+                    {formatFee(next.doctorId?.consultationFee ?? 0)}
+                  </span>
+                </div>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-3 border-t border-border pt-4">
+                {canPay(next) && (
+                  <button
+                    type="button"
+                    onClick={() => setPayingId(next._id)}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-strong"
+                  >
+                    <CreditCard className="h-4 w-4" aria-hidden="true" />
+                    Pay {formatFee(next.doctorId?.consultationFee ?? 0)}
+                  </button>
+                )}
+                <Link
+                  href="/dashboard/appointments"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-full border border-border px-4 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-accent"
+                >
+                  View all appointments
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </div>
+            </section>
+          ) : (
+            <section className="rounded-xl border border-dashed border-border bg-card p-6">
+              <p className="font-display text-base font-semibold text-foreground">No upcoming visits</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Pick a verified specialist and book the next free slot.
+              </p>
+              <Link
+                href="/find-doctors"
+                className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-strong"
+              >
+                Find a doctor
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </section>
+          )}
+        </>
+      )}
+
+      <PayDialog
+        appointment={payingAppt}
+        token={token}
+        onClose={() => setPayingId(null)}
+        onPaid={load}
+      />
+    </div>
   );
 }
 
@@ -365,11 +530,12 @@ export default function DashboardPage() {
   if (user.role === "doctor") return <DoctorOverview user={user} />;
   if (user.role === "admin") return <AdminOverview user={user} />;
 
-  const copy = ROLE_COPY[user.role] ?? ROLE_COPY.patient;
+  if (user.role === "patient") return <PatientOverview user={user} />;
 
+  // Unknown roles fall back to static copy.
   return (
     <div className="space-y-8">
-      <Greeting user={user} label={copy.label}>
+      <Greeting user={user} label={"Patient"}>
         <Link
           href="/dashboard/profile"
           className="inline-flex h-10 items-center gap-1.5 rounded-full border border-border px-4 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-accent"
@@ -380,31 +546,17 @@ export default function DashboardPage() {
       </Greeting>
 
       <section className="rounded-xl border border-border bg-card p-6">
-        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">{copy.blurb}</p>
-        <ul className="mt-4 grid gap-2 sm:grid-cols-3">
-          {copy.upcoming.map(({ icon: Icon, text }) => (
-            <li
-              key={text}
-              className="flex items-start gap-2 rounded-lg border border-dashed border-border px-3 py-2.5 text-sm text-muted-foreground"
-            >
-              <Icon className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-              {text}
-            </li>
-          ))}
-        </ul>
+        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+          Book verified specialists, pay securely, and keep every prescription in one place.
+        </p>
+        <Link
+          href="/find-doctors"
+          className="mt-4 inline-flex h-11 items-center gap-1.5 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-strong"
+        >
+          Find doctors
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
       </section>
-
-      <div className="flex flex-wrap gap-3">
-        {copy.action ? (
-          <Link
-            href={copy.action.href}
-            className="inline-flex h-11 items-center gap-1.5 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-strong"
-          >
-            {copy.action.label}
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-        ) : null}
-      </div>
     </div>
   );
 }

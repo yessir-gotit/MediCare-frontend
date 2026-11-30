@@ -12,7 +12,10 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { safeNext } from "@/lib/auth";
 
 // Read after mount so the form itself stays prerendered.
-const nextTarget = () => safeNext(new URLSearchParams(window.location.search).get("next"));
+const nextTarget = () =>
+  typeof window === "undefined"
+    ? "/dashboard"
+    : safeNext(new URLSearchParams(window.location.search).get("next"));
 
 export default function LoginPage() {
   const router = useRouter();
@@ -110,7 +113,7 @@ export default function LoginPage() {
             or
             <span className="h-px flex-1 bg-border" />
           </p>
-          <GoogleButton />
+          <GoogleButton next={nextTarget()} />
         </div>
 
         <div className="mt-6 border-t border-border pt-4">

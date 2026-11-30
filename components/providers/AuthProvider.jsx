@@ -52,7 +52,9 @@ export function AuthProvider({ children }) {
     storeToken(res.token);
     setToken(res.token);
     setUser(res.user);
-    return res.user;
+    // `created` is only present on a brand-new account, so callers can send
+    // first-time users through the role picker instead of the dashboard.
+    return { ...res.user, created: res.created === true };
   }, []);
 
   const login = useCallback(
@@ -73,6 +75,20 @@ export function AuthProvider({ children }) {
     [authenticate]
   );
 
+  const setRole = useCallback(
+    async (details) => {
+      const res = await apiRequest("/auth/role", {
+        method: "PATCH",
+        body: details,
+        token: getStoredToken(),
+      });
+      storeToken(res.token ?? getStoredToken());
+      setUser(res.user);
+      return res.user;
+    },
+    []
+  );
+
   const refresh = useCallback(async () => {
     const stored = getStoredToken();
     if (!stored) return null;
@@ -82,8 +98,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, token, loading, login, register, googleLogin, logout, refresh }),
-    [user, token, loading, login, register, googleLogin, logout, refresh]
+    () => ({ user, token, loading, login, register, googleLogin, setRole, logout, refresh }),
+    [user, token, loading, login, register, googleLogin, setRole, logout, refresh]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
