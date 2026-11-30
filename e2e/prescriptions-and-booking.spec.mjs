@@ -46,6 +46,36 @@ const dayLabel = (date) =>
     timeZone: "UTC",
   });
 
+const monthLabel = (date) =>
+  date.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+
+// Calendar cells are matched by date label only, whatever the availability suffix.
+const dateGroup = (page) => page.getByRole("group", { name: "Date" });
+const dayCell = (page, date) => dateGroup(page).getByRole("button", { name: dayLabel(date) });
+const monthHeading = (page, month) => page.getByText(monthLabel(month), { exact: true });
+
+async function openMonth(page, date) {
+  const target = monthLabel(date);
+  for (let i = 0; i < 14; i += 1) {
+    if ((await monthHeading(page, date).count()) > 0) return;
+    const next = page.getByRole("button", { name: "Next month" });
+    if (await next.isDisabled()) break;
+    await next.click();
+  }
+  throw new Error(`could not open ${target}`);
+}
+
+// Last working day (Tue/Sat) strictly before `before`, inside the same UTC month.
+function lastWorkingDayBefore(before) {
+  const monthStart = new Date(`${utcDate(before).slice(0, 8)}01T00:00:00Z`);
+  for (let i = 1; i <= 31; i += 1) {
+    const d = addDays(before, -i);
+    if (d < monthStart) break;
+    if (["Tue", "Sat"].includes(WEEKDAYS[d.getUTCDay()])) return d;
+  }
+  throw new Error("no past working day in the month");
+}
+
 // Next date with that weekday that is at least one day ahead.
 function nextWeekday(wanted) {
   for (let i = 1; i <= 14; i += 1) {
@@ -118,9 +148,9 @@ async function seed() {
     experience: 5,
     consultationFee: 500,
     hospitalName: "E2E Clinic",
-    // Saturday is worked, Sunday never is, and today is worked for the
-    // today-enabled check even when that day is Sunday.
-    availableDays: [...new Set(["Sat", todayDay()])],
+    // Saturday is worked, Sunday never is. Today is deliberately not worked here
+    // so the today-enabled case needs its own doctor and Sunday stays disabled.
+    availableDays: ["Tue", "Sat"],
     availableSlots: ["10:00 AM", "11:00 AM"],
     verificationStatus: "verified",
   });
@@ -195,7 +225,8 @@ async function signIn(email) {
   return { context, page };
 }
 
-const dayButton = (page, date) => page.getByRole("button", { name: dayLabel(date), exact: true });
+const dayButton = dayCell;
+const bookedVisit = { id: null };
 
 test.before(async () => {
   if (await pickPortFree(`${BACKEND_URL}/health`)) throw new Error("port 5000 is already in use");
@@ -255,36 +286,28 @@ test.after(async () => {
 
 test("the calendar disables past and non-working days and books a working Saturday", async () => {
   const saturday = nextWeekday("Sat");
+  const sunday = nextWeekday("Sun");
   const { context, page } = await signIn(mail("patient"));
   try {
     await page.goto(`${APT}/new?doctor=${fixtures.bookingDoctor._id}`);
     await page.getByText("Dr. E2E Booking").first().waitFor();
 
-    // Previous is blocked on the current month; next month is reachable.
-    const prev = page.getByRole("button", { name: "Previous month" });
-    assert.equal(await prev.isDisabled(), true);
-    await page.getByRole("button", { name: "Next month" }).click();
-    await page.getByRole("button", { name: "Previous month" }).click();
+    // Previous is blocked on the current month.
+    assert.equal(await page.getByRole("button", { name: "Previous month" }).isDisabled(), true);
 
-    // Past day (yesterday) is disabled even though it is a real date.
-    const yesterday = addDays(today(), -1);
-    if (utcDate(yesterday) >= utcDate(today()).slice(0, 8) + "01") {
-      const past = dayButton(page, yesterday);
-      if (await past.count()) assert.equal(await past.isDisabled(), true);
-    }
-    // Sunday is never worked by this doctor.
-    const sunday = dayButton(page, nextWeekday("Sun"));
-    await page.getByRole("button", { name: "Next month" }).click();
-    await page.getByRole("button", { name: "Previous month" }).click();
-    if (await sunday.count()) assert.equal(await sunday.isDisabled(), true);
-
-    if (utcDate(saturday).slice(0, 7) !== utcDate(today()).slice(0, 7))
-      await page.getByRole("button", { name: "Next month" }).click();
-    const sat = dayButton(page, saturday);
+    // The working Saturday is enabled and selectable.
+    await openMonth(page, saturday);
+    const sat = dayCell(page, saturday);
+    assert.equal(await sat.count(), 1, "working Saturday is present");
     assert.equal(await sat.isEnabled(), true, "working Saturday is selectable");
     assert.equal(await sat.getAttribute("aria-pressed"), "false");
     await sat.click();
     assert.equal(await sat.getAttribute("aria-pressed"), "true");
+
+    // The unscheduled Sunday is present in its own month and disabled.
+    await openMonth(page, sunday);
+    assert.equal(await dayCell(page, sunday).count(), 1, "Sunday cell exists");
+    assert.equal(await dayCell(page, sunday).isDisabled(), true, "Sunday is not worked");
 
     await page.getByLabel("Time").selectOption("10:00 AM");
     await page.getByRole("button", { name: "Request appointment" }).click();
@@ -295,14 +318,40 @@ test("the calendar disables past and non-working days and books a working Saturd
   }
 });
 
+test("a past working day is disabled when the browser clock sits mid-month", async () => {
+  const { context, page } = await signIn(mail("patient"));
+  try {
+    await page.goto(`${APT}/new?doctor=${fixtures.bookingDoctor._id}`);
+    await page.getByText("Dr. E2E Booking").first().waitFor();
+
+    // Freeze mid-month so a working day strictly before today is always on screen.
+    const monthStart = new Date(`${utcDate(today()).slice(0, 8)}01T00:00:00Z`);
+    const midMonth = addDays(monthStart, 15);
+    const past = lastWorkingDayBefore(midMonth);
+    await page.clock.setFixedTime(midMonth.getTime());
+    // Force a client re-render so the app recomputes "today" from the frozen clock.
+    await page.getByRole("button", { name: "Next month" }).click();
+    await page.getByRole("button", { name: "Previous month" }).click();
+
+    assert.equal(await page.getByRole("button", { name: "Previous month" }).isDisabled(), true);
+    assert.equal(await monthHeading(page, midMonth).count(), 1, "current month is shown");
+    const cell = dayCell(page, past);
+    assert.equal(await cell.count(), 1, `past working day ${utcDate(past)} is on screen`);
+    assert.equal(await cell.isDisabled(), true, "past working day is disabled");
+  } finally {
+    await context.close();
+  }
+});
+
 test("today is selectable when the doctor works today", async () => {
   const { context, page } = await signIn(mail("patient"));
   try {
     await page.goto(`${APT}/new?doctor=${fixtures.todayDoctor._id}`);
     await page.getByText("Dr. E2E Today").first().waitFor();
-    const button = dayButton(page, today());
+    const button = dayCell(page, today());
     assert.equal(await page.getByText("Dr. E2E Today").first().isVisible(), true);
-    await dayButton(page, today()).waitFor();
+    await openMonth(page, today());
+    await button.waitFor();
     assert.equal(await button.isEnabled(), true, "today is bookable when worked");
   } finally {
     await context.close();
@@ -463,18 +512,20 @@ test("the calendar fits 390px and disabled days are not focusable", async () => 
     );
     assert.ok(overflow <= 0, `calendar overflows 390px by ${overflow}px`);
 
-    // Disabled day cells are native disabled buttons: no tab stop, no activation.
-    const disabledCells = page.locator("button[disabled]");
-    const count = await disabledCells.count();
-    assert.ok(count > 0, "gray days exist");
+    // Disabled date cells are native disabled buttons: no tab stop, no activation.
+    const dateCells = dateGroup(page).getByRole("button");
+    const count = await dateCells.count();
+    assert.ok(count > 0, "date cells exist");
+    let disabledCount = 0;
     for (let i = 0; i < count; i += 1) {
-      const cell = disabledCells.nth(i);
-      const name = await cell.getAttribute("aria-label");
-      if (!/\((unavailable)\)$/.test(name ?? "")) continue;
+      const cell = dateCells.nth(i);
+      if (!(await cell.isDisabled())) continue;
+      disabledCount += 1;
       assert.equal(await cell.evaluate((el) => el.disabled), true);
       await cell.evaluate((el) => el.focus());
       assert.equal(await cell.evaluate((el) => document.activeElement === el), false);
     }
+    assert.ok(disabledCount > 0, "disabled dates exist and are not focusable");
   } finally {
     await context.close();
   }
