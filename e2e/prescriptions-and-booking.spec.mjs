@@ -230,6 +230,11 @@ async function seed() {
       { name: "LegacyMed E2E", dosage: "5 mg", frequency: "Once daily", duration: "3 days" },
     ],
   });
+  // An issue instant whose UTC date is already the next day west of Greenwich.
+  await Prescription.collection.updateOne(
+    { _id: priorRx._id },
+    { $set: { createdAt: new Date("2020-01-15T00:30:00.000Z") } }
+  );
 
   Object.assign(fixtures, { users, bookingDoctor, todayDoctor, visitWithoutRx, priorRx });
   await mongoose.disconnect();
@@ -245,8 +250,8 @@ async function apiLogin(email) {
   return (await res.json()).token;
 }
 
-async function signIn(email) {
-  const context = await browser.newContext({ acceptDownloads: true });
+async function signIn(email, options = {}) {
+  const context = await browser.newContext({ acceptDownloads: true, ...options });
   const page = await context.newPage();
   await page.goto(`${FRONTEND_URL}/login`);
   await page.getByLabel("Email").fill(email);
@@ -503,13 +508,16 @@ test("the doctor publishes a prescription the patient downloads as a real PDF", 
     await doctor.context.close();
   }
 
-  const { context, page } = await signIn(mail("patient"));
+  // West of Greenwich the issue instant is already the previous local day.
+  const { context, page } = await signIn(mail("patient"), { timezoneId: "America/Los_Angeles" });
   try {
     await page.getByRole("link", { name: "Prescriptions" }).first().click();
     await page.waitForURL(/\/dashboard\/prescriptions/);
     // The record that existed before this change is listed without any migration.
     await page.getByText("Prior diagnosis kept as-is").waitFor();
     await page.getByText("E2E seasonal allergy").waitFor();
+    // The list agrees with the PDF, which prints the UTC issue date.
+    await page.getByText("issued 15 Jan 2020").first().waitFor();
     const buttons = page.getByRole("button", { name: "Download PDF" });
     assert.equal(await buttons.count(), 2);
 
@@ -538,9 +546,9 @@ test("the doctor publishes a prescription the patient downloads as a real PDF", 
     const [legacy] = await Promise.all([page.waitForEvent("download"), buttons.nth(1).click()]);
     const legacyFile = path.join(dir, "legacy.pdf");
     await legacy.saveAs(legacyFile);
-    assert.ok(
-      execFileSync("pdftotext", [legacyFile, "-"], { encoding: "utf8" }).includes("LegacyMed E2E")
-    );
+    const legacyText = execFileSync("pdftotext", [legacyFile, "-"], { encoding: "utf8" });
+    assert.ok(legacyText.includes("LegacyMed E2E"));
+    assert.ok(legacyText.includes("15 Jan 2020"), `PDF issue date is not the UTC day: ${legacyText}`);
   } finally {
     await context.close();
   }

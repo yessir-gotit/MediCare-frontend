@@ -7,9 +7,21 @@ import { EmptyState, ErrorState, TableSkeleton } from "@/components/dashboard/Da
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { Pagination } from "@/components/dashboard/Pagination";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { apiRequest, formatDate } from "@/lib/api";
+import { apiRequest } from "@/lib/api";
 
 const LIMIT = 20;
+
+// The PDF prints the issue date in UTC, so the list must not shift it by the
+// browser's timezone. Other callers of the shared formatter stay local-time.
+function issuedDate(value) {
+  if (!value) return "";
+  return new Date(value).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
 
 export function PatientPrescriptions() {
   const { token } = useAuth();
@@ -86,7 +98,7 @@ export function PatientPrescriptions() {
                     {rx.doctorId?.doctorName ?? "Prescriber"}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {[rx.doctorId?.specialization, `issued ${formatDate(rx.createdAt)}`]
+                    {[rx.doctorId?.specialization, `issued ${issuedDate(rx.createdAt)}`]
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
