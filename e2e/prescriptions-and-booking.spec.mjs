@@ -30,6 +30,10 @@ const APT = `${FRONTEND_URL}/dashboard/appointments`;
 const RX_PAGE = `${FRONTEND_URL}/dashboard/prescriptions`;
 const PASSWORD = "E2ePass!1";
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
 
 const mail = (who) => `${who}@e2e.medicare.test`;
 const utcDate = (d) => d.toISOString().slice(0, 10);
@@ -59,20 +63,36 @@ const shortDay = (date) =>
 const monthLabel = (date) =>
   date.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 
+// Ordered YYYY-MM key so months can be compared rather than only stepped forward.
+const monthKey = (date) =>
+  `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+
 // Calendar cells are matched by date label only, whatever the availability suffix.
 const dateGroup = (page) => page.getByRole("group", { name: "Date" });
 const dayCell = (page, date) => dateGroup(page).getByRole("button", { name: dayLabel(date) });
 const monthHeading = (page, month) => page.getByText(monthLabel(month), { exact: true });
 
+async function displayedMonth(page) {
+  const labels = await page.getByRole("heading").allTextContents();
+  const shown = labels.map((t) => t.trim()).find((t) => /^[A-Z][a-z]+ \d{4}$/.test(t));
+  if (!shown) throw new Error("no month heading on screen");
+  const [name, year] = shown.split(" ");
+  return { key: `${year}-${String(MONTH_NAMES.indexOf(name) + 1).padStart(2, "0")}`, label: shown };
+}
+
 async function openMonth(page, date) {
-  const target = monthLabel(date);
+  const target = monthKey(date);
   for (let i = 0; i < 14; i += 1) {
-    if ((await monthHeading(page, date).count()) > 0) return;
-    const next = page.getByRole("button", { name: "Next month" });
-    if (await next.isDisabled()) break;
-    await next.click();
+    const shown = await displayedMonth(page);
+    if (shown.key === target) return;
+    const control = page.getByRole("button", {
+      name: shown.key < target ? "Next month" : "Previous month",
+    });
+    if (await control.isDisabled()) break;
+    await control.click();
   }
-  throw new Error(`could not open ${target}`);
+  const shown = await displayedMonth(page);
+  throw new Error(`could not open ${monthLabel(date)} (stuck on ${shown.label})`);
 }
 
 // Last working day (Tue/Sat) strictly before `before`, inside the same UTC month.
@@ -401,9 +421,11 @@ test("a past working day is disabled when the browser clock sits mid-month", asy
     const midMonth = addDays(monthStart, 15);
     const past = lastWorkingDayBefore(midMonth);
     await page.clock.setFixedTime(midMonth.getTime());
-    // Force a client re-render so the app recomputes "today" from the frozen clock.
-    await page.getByRole("button", { name: "Next month" }).click();
-    await page.getByRole("button", { name: "Previous month" }).click();
+    // Force a client re-render so the app recomputes "today" from the frozen clock,
+    // and prove navigation works in both directions across a month boundary.
+    const nextMonth = new Date(Date.UTC(midMonth.getUTCFullYear(), midMonth.getUTCMonth() + 1, 1));
+    await openMonth(page, nextMonth);
+    await openMonth(page, midMonth);
 
     assert.equal(await page.getByRole("button", { name: "Previous month" }).isDisabled(), true);
     assert.equal(await monthHeading(page, midMonth).count(), 1, "current month is shown");
