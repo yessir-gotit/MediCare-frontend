@@ -26,6 +26,7 @@ const GROUPS = {
     { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
     { href: "/dashboard/appointments", label: "Appointments", icon: CalendarCheck },
     { href: "/dashboard/payments", label: "Payments", icon: CreditCard },
+    { href: "/dashboard/prescriptions", label: "Prescriptions", icon: FileText },
     { href: "/dashboard/reviews", label: "Reviews", icon: Star },
     { href: "/dashboard/profile", label: "Profile", icon: User },
   ],

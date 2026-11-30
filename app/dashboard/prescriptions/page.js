@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { EmptyState, ErrorState } from "@/components/dashboard/DataStates";
 import { PageHeader, SectionLabel } from "@/components/dashboard/PageHeader";
 import { FormAlert, SelectField, TextField } from "@/components/forms/Field";
+import { PatientPrescriptions } from "@/components/prescriptions/PatientPrescriptions";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { formatWhen } from "@/lib/appointments";
 import { apiRequest, formatDate } from "@/lib/api";
@@ -268,7 +269,7 @@ function Prescriptions() {
           notes: form.notes.trim() || undefined,
         },
       });
-      toast.success("Prescription issued");
+      toast.success("Prescription published");
       setForm({ appointmentId: "", diagnosis: "", medications: [{ ...EMPTY_MED }], notes: "" });
       await load();
     } catch (err) {
@@ -326,7 +327,7 @@ function Prescriptions() {
     <>
       <PageHeader
         title="Prescriptions"
-        subtitle="Issue one prescription per accepted visit, then edit it if the treatment changes."
+        subtitle="Publish one prescription per accepted visit. The patient can download it as a PDF afterwards, and you can still edit it if the treatment changes."
       />
 
       {error && (
@@ -344,7 +345,7 @@ function Prescriptions() {
         <div className="space-y-9">
           <section aria-labelledby="write-heading">
             <h2 id="write-heading" className="sr-only">
-              Write a prescription
+              Publish a prescription
             </h2>
             <SectionLabel>New prescription</SectionLabel>
             {eligible.length ? (
@@ -401,7 +402,7 @@ function Prescriptions() {
                   disabled={pending}
                   className="inline-flex h-10 items-center justify-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-strong disabled:cursor-not-allowed disabled:opacity-70"
                 >
-                  {pending ? "Issuing…" : "Issue prescription"}
+                  {pending ? "Publishing…" : "Publish prescription"}
                 </button>
               </form>
             ) : (
@@ -424,9 +425,9 @@ function Prescriptions() {
 
           <section aria-labelledby="issued-heading">
             <h2 id="issued-heading" className="sr-only">
-              Issued prescriptions
+              Published prescriptions
             </h2>
-            <SectionLabel>Issued · {items.length}</SectionLabel>
+            <SectionLabel>Published · {items.length}</SectionLabel>
             <PrescriptionList
               items={items}
               editingId={editingId}
@@ -444,11 +445,24 @@ function Prescriptions() {
   );
 }
 
+const LoadingBlock = () => (
+  <div className="h-64 animate-pulse rounded-xl border border-border bg-secondary/60" aria-busy="true" />
+);
+
 export default function PrescriptionsPage() {
+  const { user, loading } = useAuth();
+  if (loading) return <LoadingBlock />;
+  if (user?.role === "patient") return <PatientPrescriptions />;
+  if (user?.role !== "doctor") {
+    return (
+      <EmptyState icon={FileText} title="Prescriptions are private">
+        Only a doctor can publish a prescription and only its patient can download it.
+      </EmptyState>
+    );
+  }
+  // useSearchParams needs the boundary for the doctor's form.
   return (
-    <Suspense
-      fallback={<div className="h-64 animate-pulse rounded-xl border border-border bg-secondary/60" aria-busy="true" />}
-    >
+    <Suspense fallback={<LoadingBlock />}>
       <Prescriptions />
     </Suspense>
   );
