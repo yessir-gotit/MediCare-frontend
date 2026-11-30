@@ -30,6 +30,7 @@ Demo accounts (seeded by `npm run seed:demo` / `seed:admin` in the backend, all 
 
 **Auth**
 - Email + password register with a strong-password rule (6+ chars, one number, one special character) and an inline strength hint
+- Doctor signup requires a medical license number and accepts a photo/PDF of the document, uploaded browser-to-Cloudinary with an unsigned preset
 - Google sign-in via Google Identity Services, exchanged for a backend JWT
 - Session persists across reloads: the stored token is revalidated against `GET /auth/me` before the guard resolves
 - Role-aware redirect after login (`?next=` is honoured for same-site paths only)
@@ -39,9 +40,11 @@ Demo accounts (seeded by `npm run seed:demo` / `seed:admin` in the backend, all 
 
 **Doctor dashboard**
 - Overview with verification state, appointment requests (accept / reject / complete), schedule and slot management, prescriptions (one per visit, create and edit), profile
+- Verification credentials: upload or relink the license document, read the admin's rejection reason, and resubmit — correcting the license returns the profile to the review queue automatically
 
 **Admin dashboard**
 - Overview with live totals and a pending-verification banner, user management (suspend / activate / delete), doctor verification queue, all appointments with filters, payment records with revenue totals, and Recharts analytics (rating per doctor + appointment status split)
+- The verification queue shows each doctor's license number and document, warns when no license is on file, and records who approved or rejected the profile, when, and why
 
 **Cross-cutting**
 - Dark / light theme toggle with a persisted preference and a no-flash boot script
@@ -78,8 +81,18 @@ npm test                     # node --test on the shared appointment rules
 | `NEXT_PUBLIC_API_URL` | Backend base URL including `/api/v1`, no trailing slash (required) |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Stripe test publishable key; without it the pay panel shows a setup notice |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Google OAuth web client ID, same value as the backend's `GOOGLE_CLIENT_ID` |
+| `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name (optional — enables license-document uploads) |
+| `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` | Cloudinary **unsigned** upload preset (optional, used with the cloud name) |
 
-All three are build-time inlined (`NEXT_PUBLIC_*`), so set them in the host's environment before building — on Vercel, under Project → Settings → Environment Variables.
+All five are build-time inlined (`NEXT_PUBLIC_*`), so set them in the host's environment before building — on Vercel, under Project → Settings → Environment Variables.
+
+### Doctor credential uploads (Cloudinary)
+
+Doctor signup asks for a medical license number and, optionally, a photo or PDF of the document. The browser posts the file straight to Cloudinary with an unsigned preset and the API stores only the returned URL, so no file bytes pass through the backend.
+
+To enable it: create a free Cloudinary account, then Settings → Upload → *Add upload preset* → set **Signing mode: Unsigned** and restrict it to images and PDFs. Put the cloud name and the preset name in the two variables above.
+
+Without those variables the form still works — the upload button disables itself and the doctor pastes a document link instead. Cloudinary uploads go through the browser, so there is no server-side file handling to configure or secure.
 
 ## Routes
 
@@ -91,7 +104,7 @@ All three are build-time inlined (`NEXT_PUBLIC_*`), so set them in the host's en
 |---|---|
 | `/dashboard` | all three (role-specific overview) |
 | `/dashboard/appointments`, `/appointments/new`, `/appointments/reschedule`, `/payments`, `/reviews` | patient |
-| `/dashboard/requests`, `/schedule`, `/prescriptions` | doctor |
+| `/dashboard/prescriptions`, `/dashboard/requests`, `/schedule` | doctor (publish) / patient (download) |
 | `/dashboard/users`, `/doctors`, `/all-appointments`, `/payment-management`, `/analytics` | admin |
 | `/dashboard/profile` | all three |
 
@@ -138,11 +151,31 @@ hooks/
 public/
 ```
 
+## Prescriptions: publish and download
+
+1. **Doctor** — `/dashboard/prescriptions` (nav: Prescriptions). Pick an accepted or completed visit, add the diagnosis, one or more medication rows (name, dosage, frequency, duration) and optional notes, then press **Publish prescription**. A successful `POST /prescriptions` *is* the publish event; there is no separate draft state. The visit leaves the picker because it now has its prescription. Press **Edit** to change it — the next download renders the latest saved data.
+2. **Patient** — the same route, reachable from the patient nav entry **Prescriptions**. Each row shows the prescriber, specialization and issue date, with **Download PDF**. The button fetches `GET /prescriptions/:id/pdf` with the bearer token as a blob and saves `prescription-<id>.pdf` through a temporary object URL that is revoked straight after the click. One download runs at a time; a failure shows a toast and the button stays usable for a retry.
+3. **Admin and signed-out visitors** see no download UI. The doctor form is never mounted for a patient, and vice versa. Access control itself is enforced by the API, not the UI.
+
+Records created before this feature has no special state: they are simply already published, and they download with no migration.
+
+## Booking calendar and workdays
+
+Booking and rescheduling share `components/appointments/SlotFields.jsx`: an inline month grid where only the doctor's `availableDays` decide what is clickable. Past dates and days the doctor does not work are native `disabled` buttons (gray, skipped by tab order, no hover/selection), and the time select stays disabled until a working date is picked. Weekends are not special — a doctor who works Saturday is bookable on Saturday, and a doctor who does not work Sunday cannot be booked on Sunday. The API enforces the same rules (`appointmentDate` must be a real calendar date, not in the past, on a worked weekday, and at an offered time), so a stale page cannot sneak in an invalid date. The calendar does not claim live availability: a slot taken in the meantime still returns the existing `409 This slot is already booked`.
+
+Rescheduling keeps the current visit in the page header but starts the new date and time blank, so an obsolete slot can never be re-submitted by accident.
+
 ## Verification
 
 - `npm run lint` clean, `npm run build` passes with all 25 routes prerendered (static or partial-prerender)
 - `npm test` covers the shared date/slot/review-gate rules in `lib/appointments.js`
-- A Playwright run against `next start` covers: home data sections, search/sort/pagination/empty state, doctor detail title, the 404 page, patient login, booking a slot, paying it with a Stripe test card in the browser, session survival after a hard reload, the route guard when signed out, the doctor and admin dashboards, role isolation, Recharts geometry, zero console errors, and no horizontal overflow at 1440 / 768 / 390 px
+- `node --test e2e/prescriptions-and-booking.spec.mjs` (from the repo root) drives the real browser flow against isolated local services. It needs:
+  - the backend dependencies installed (`npm --prefix backend install`, Chromium via `npx playwright install --only-shell chromium`) and Poppler (`pdfinfo`, `pdftotext`) on `PATH`;
+  - ports 5000 and 3000 free — the spec refuses to start otherwise;
+  - either a loopback `TEST_MONGODB_URI` whose database name starts with `medicare_test_`, or nothing at all, in which case it boots a throwaway `mongodb-memory-server` instance. A non-loopback URI or a normal database name is rejected before anything is written;
+  - it builds the frontend itself (skip with `E2E_SKIP_BUILD=1` when `.next` is already built against `http://localhost:5000/api/v1`) and starts `next start`, the backend, Chromium and its own fixtures, then tears everything down.
+  It covers: Saturday enabled / Sunday and past disabled / today enabled when worked, previous-month control disabled on the current month, booking without Stripe payment, rescheduling to another offered day with the date persisted, a stale slot returning `409`, the doctor publishing two medication rows, the patient downloading a real PDF (filename, `%PDF-` magic, Poppler text), a mocked `503` with retry, a pre-existing prescription still downloadable, no download UI for admin or signed-out users, and no horizontal overflow at 390px with disabled days outside the tab order.
+- An earlier Playwright run against `next start` covers: home data sections, search/sort/pagination/empty state, doctor detail title, the 404 page, patient login, booking a slot, paying it with a Stripe test card in the browser, session survival after a hard reload, the route guard when signed out, the doctor and admin dashboards, role isolation, Recharts geometry, zero console errors, and no horizontal overflow at 1440 / 768 / 390 px
 
 ## Deployment
 
