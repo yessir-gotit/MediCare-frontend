@@ -207,7 +207,8 @@ async function seed() {
   const visitWithoutRx = await Appointment.create({
     patientId: users.patient._id,
     doctorId: bookingDoctor._id,
-    appointmentDate: utcDate(addDays(today(), 10)),
+    // Far enough out that it can never collide with the reschedule target slot.
+    appointmentDate: utcDate(addDays(nextWeekday("Sat"), 21)),
     appointmentTime: "11:00 AM",
     appointmentStatus: "accepted",
     paymentStatus: "paid",
@@ -587,6 +588,12 @@ test("the reschedule calendar moves a known visit to another offered day and tim
     assert.equal(await dayCell(page, sunday).isDisabled(), true, "Sunday is not worked");
 
     await openMonth(page, saturday);
+    // The accepted fixture must not sit on the slot we are about to move to.
+    assert.notEqual(
+      `${utcDate(saturday)} 11:00 AM`,
+      `${fixtures.visitWithoutRx.appointmentDate} ${fixtures.visitWithoutRx.appointmentTime}`,
+      "the move target is a free slot"
+    );
     await dayCell(page, saturday).click();
     await page.getByLabel("Time").selectOption("11:00 AM");
     await page.getByRole("button", { name: "Move appointment" }).click();
