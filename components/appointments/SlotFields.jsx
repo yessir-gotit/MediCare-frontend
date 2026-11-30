@@ -5,7 +5,6 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { SelectField } from "@/components/forms/Field";
 import {
   calendarMonth,
-  formatDay,
   isBookableDate,
   slotsForDate,
   todayISO,
@@ -20,6 +19,17 @@ const DAY =
 
 function monthOf(dateStr) {
   return /^\d{4}-\d{2}/.test(dateStr ?? "") ? dateStr.slice(0, 7) : null;
+}
+
+// Full accessible name for a day cell, including the year.
+function dayLabel(date) {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 }
 
 function shiftMonth(month, delta) {
@@ -45,7 +55,6 @@ export function SlotFields({ idPrefix = "slot", doctor, value, onChange, errors 
   const [month, setMonth] = useState(monthOf(value.date) ?? currentMonth);
   const slots = slotsForDate(doctor, value.date);
   const days = doctor?.availableDays ?? [];
-  const error = errors.date || errors.time;
 
   const cells = calendarMonth(month);
 
@@ -62,9 +71,9 @@ export function SlotFields({ idPrefix = "slot", doctor, value, onChange, errors 
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </button>
-          <p aria-live="polite" className="text-sm font-semibold text-foreground">
+          <h3 aria-live="polite" className="text-sm font-semibold text-foreground">
             {monthLabel(month)}
-          </p>
+          </h3>
           <button
             type="button"
             className={NAV}
@@ -77,7 +86,9 @@ export function SlotFields({ idPrefix = "slot", doctor, value, onChange, errors 
         <div
           role="group"
           aria-labelledby={`${idPrefix}-date-label`}
-          aria-describedby={`${idPrefix}-date-help`}
+          aria-describedby={
+            errors.date ? `${idPrefix}-date-help ${idPrefix}-date-error` : `${idPrefix}-date-help`
+          }
           className="mt-3 grid grid-cols-7 gap-1"
         >
           {WEEKDAYS.map((name) => (
@@ -95,7 +106,7 @@ export function SlotFields({ idPrefix = "slot", doctor, value, onChange, errors 
                 type="button"
                 disabled={!bookable}
                 aria-pressed={selected}
-                aria-label={`${formatDay(date)}${bookable ? "" : " (unavailable)"}`}
+                aria-label={dayLabel(date)}
                 onClick={() => onChange({ date, time: "" })}
                 className={cn(
                   DAY,
@@ -114,9 +125,9 @@ export function SlotFields({ idPrefix = "slot", doctor, value, onChange, errors 
           doctor&apos;s working days{days.length ? ` (${days.join(", ")})` : ""}. Availability is not
           live; a taken slot is refused when you submit.
         </p>
-        {error && (
+        {errors.date && (
           <p id={`${idPrefix}-date-error`} className="mt-1 text-xs text-destructive">
-            {error}
+            {errors.date}
           </p>
         )}
       </div>

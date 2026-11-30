@@ -37,8 +37,18 @@ const addDays = (d, n) => new Date(d.getTime() + n * 86400000);
 const today = () => new Date(`${utcDate(new Date())}T00:00:00Z`);
 const todayDay = () => WEEKDAYS[new Date().getUTCDay()];
 
-// Same label SlotFields renders: "Sat 16 Jan" (en-GB, UTC, short weekday/month).
+// Calendar cells carry the full UTC date as their accessible name.
 const dayLabel = (date) =>
+  date.toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
+// Short date used in the reschedule header ("Sat 16 Jan").
+const shortDay = (date) =>
   date.toLocaleDateString("en-GB", {
     weekday: "short",
     day: "numeric",
@@ -284,6 +294,31 @@ test.after(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test("the date group describes its own error and the month is a heading", async () => {
+  const { context, page } = await signIn(mail("patient"));
+  try {
+    await page.goto(`${APT}/new?doctor=${fixtures.bookingDoctor._id}`);
+    await page.getByText("Dr. E2E Booking").first().waitFor();
+    await page.getByRole("button", { name: "Request appointment" }).click();
+
+    const group = dateGroup(page);
+    await group.waitFor();
+    // No date or time picked: the date error belongs to the calendar group only.
+    const describedBy = (await group.getAttribute("aria-describedby")) ?? "";
+    assert.match(describedBy, /date-error/, "group describes the date error");
+    assert.equal(await page.locator(`#${describedBy.split(" ").pop()}`).textContent(), "Pick a date");
+    assert.equal(await page.getByText("Pick a date", { exact: true }).count(), 1);
+    assert.equal(await page.getByText("Pick a slot", { exact: true }).count(), 1, "slot error appears once");
+
+    // The displayed month is a heading and day labels are complete dates.
+    assert.equal(await page.getByRole("heading", { name: monthLabel(today()), exact: true }).count(), 1);
+    const cell = dateGroup(page).getByRole("button", { name: new RegExp(`${today().getUTCFullYear()}$`) });
+    assert.ok((await cell.count()) > 0, "day labels include the year");
+  } finally {
+    await context.close();
+  }
+});
+
 test("the calendar disables past and non-working days and books a working Saturday", async () => {
   const saturday = nextWeekday("Sat");
   const sunday = nextWeekday("Sun");
@@ -493,7 +528,7 @@ test("the reschedule calendar moves a known visit to another offered day and tim
     const currentSlot = page.getByText(/currently/).first();
     await currentSlot.waitFor();
     const currentText = await currentSlot.textContent();
-    assert.ok(currentText.includes(dayLabel(bookedVisit.day)), "current visit date is shown");
+    assert.ok(currentText.includes(shortDay(bookedVisit.day)), "current visit date is shown");
     assert.ok(currentText.includes("10:00 AM"), "current visit time is shown");
     assert.equal(await page.getByLabel("Time").inputValue(), "");
     assert.equal(await page.getByLabel("Time").isDisabled(), true, "time starts disabled");
