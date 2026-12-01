@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { FormAlert, SelectField, SubmitButton, TextField } from "@/components/forms/Field";
+import { DocumentUpload } from "@/components/forms/DocumentUpload";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { apiRequest, initials } from "@/lib/api";
 
@@ -90,13 +91,16 @@ export default function ProfilePage() {
           onChange={update("name")}
           error={errors.name}
         />
-        <TextField
+        <DocumentUpload
           id="photo"
-          label="Photo URL"
+          label="Photo"
           hint="optional"
-          placeholder="https://…"
+          imagesOnly
           value={form.photo}
-          onChange={update("photo")}
+          onChange={(url) => {
+            setForm((prev) => ({ ...prev, photo: url }));
+            setErrors((prev) => ({ ...prev, photo: undefined }));
+          }}
           error={errors.photo}
         />
         <TextField

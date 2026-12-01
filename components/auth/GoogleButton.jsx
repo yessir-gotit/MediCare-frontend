@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { FormAlert } from "@/components/forms/Field";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { needsRole } from "@/lib/auth";
 
 const CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 const SRC = "https://accounts.google.com/gsi/client";
@@ -37,6 +38,10 @@ function GoogleMark() {
   );
 }
 
+// Google sign-in ends in one of two places: a finished account goes on to `next`,
+// an unfinished one (brand new, or abandoned before picking a role) goes to the
+// /register/complete picker. Pages that already redirect a signed-in user ask
+// needsRole() too, so landing here without a role never reaches the dashboard.
 export function GoogleButton({ role, licenseNumber, licenseDocumentUrl, next }) {
   const { googleLogin } = useAuth();
   const router = useRouter();
@@ -46,7 +51,6 @@ export function GoogleButton({ role, licenseNumber, licenseDocumentUrl, next }) 
   const credentialsRef = useRef({ licenseNumber, licenseDocumentUrl });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-
   // The token client is created once, so it reads the current role from a ref.
   useEffect(() => {
     roleRef.current = role;
@@ -80,8 +84,8 @@ export function GoogleButton({ role, licenseNumber, licenseDocumentUrl, next }) 
                 ...credentialsRef.current,
               });
               toast.success(`Signed in as ${user.name.split(" ")[0]}`);
-              if (user.created) {
-                // First Google sign-in: choose what kind of account this is.
+              if (user.created || needsRole(user)) {
+                // First Google sign-in, or an account that never picked: ask.
                 router.replace(`/register/complete${nextRef.current ? `?next=${encodeURIComponent(nextRef.current)}` : ""}`);
                 return;
               }

@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { needsRole } from "@/lib/auth";
 
 function AuthLoading() {
   return (
@@ -25,13 +26,16 @@ export function ProtectedRoute({ roles, children }) {
   const pathname = usePathname();
 
   const wrongRole = Boolean(user && roles?.length && !roles.includes(user.role));
+  // Half-registered Google accounts must finish the picker before any dashboard.
+  const unfinished = needsRole(user);
 
   useEffect(() => {
     if (loading) return;
     if (!user) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    else if (unfinished) router.replace("/register/complete");
     else if (wrongRole) router.replace("/dashboard");
-  }, [loading, user, wrongRole, pathname, router]);
+  }, [loading, user, unfinished, wrongRole, pathname, router]);
 
-  if (loading || !user || wrongRole) return <AuthLoading />;
+  if (loading || !user || unfinished || wrongRole) return <AuthLoading />;
   return children;
 }

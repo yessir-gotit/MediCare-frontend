@@ -14,6 +14,7 @@ export const uploadConfigured = Boolean(CLOUD && PRESET);
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const ACCEPTED = ["image/png", "image/jpeg", "image/webp", "application/pdf"];
+const IMAGES = ACCEPTED.filter((type) => type !== "application/pdf");
 
 async function uploadToCloudinary(file) {
   const body = new FormData();
@@ -32,19 +33,20 @@ function isPdf(url) {
   return /\.pdf(\?|$)/i.test(url ?? "");
 }
 
-export function DocumentUpload({ id, label, hint, value, onChange, error }) {
+export function DocumentUpload({ id, label, hint, value, onChange, error, imagesOnly }) {
   const inputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [localError, setLocalError] = useState("");
   const shown = localError || error;
+  const accepted = imagesOnly ? IMAGES : ACCEPTED;
 
-  const pick = async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
+  const upload = async (file) => {
     if (!file) return;
-
-    if (!ACCEPTED.includes(file.type)) {
-      setLocalError("Upload a photo (PNG/JPG) or a PDF");
+    if (!accepted.includes(file.type)) {
+      setLocalError(
+        imagesOnly ? "Upload a photo (PNG, JPG or WebP)" : "Upload a photo (PNG/JPG) or a PDF"
+      );
       return;
     }
     if (file.size > MAX_BYTES) {
@@ -63,13 +65,26 @@ export function DocumentUpload({ id, label, hint, value, onChange, error }) {
     }
   };
 
+  const pick = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    upload(file);
+  };
+
+  const onDrop = (event) => {
+    event.preventDefault();
+    setDragging(false);
+    if (uploading || !uploadConfigured) return;
+    upload(event.dataTransfer.files?.[0]);
+  };
+
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id} label={label} hint={hint} />
 
       {value ? (
         <div className="flex items-center gap-3 rounded-lg border border-border bg-card p-2.5">
-          {isPdf(value) ? (
+          {!imagesOnly && isPdf(value) ? (
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-secondary text-muted-foreground">
               <FileText className="h-5 w-5" aria-hidden="true" />
             </span>
@@ -77,12 +92,14 @@ export function DocumentUpload({ id, label, hint, value, onChange, error }) {
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={value}
-              alt="Uploaded credential preview"
+              alt={imagesOnly ? "Profile photo preview" : "Uploaded credential preview"}
               className="h-11 w-11 shrink-0 rounded-md border border-border object-cover"
             />
           )}
           <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-medium text-foreground">Credential uploaded</p>
+            <p className="truncate text-xs font-medium text-foreground">
+              {imagesOnly ? "Photo added" : "Credential uploaded"}
+            </p>
             <a
               href={value}
               target="_blank"
@@ -96,7 +113,7 @@ export function DocumentUpload({ id, label, hint, value, onChange, error }) {
             type="button"
             onClick={() => onChange("")}
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-            aria-label="Remove uploaded credential"
+            aria-label={imagesOnly ? "Remove photo" : "Remove uploaded credential"}
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -106,10 +123,18 @@ export function DocumentUpload({ id, label, hint, value, onChange, error }) {
           type="button"
           id={id}
           onClick={() => uploadConfigured && inputRef.current?.click()}
+          onDragOver={(event) => {
+            if (!uploadConfigured || uploading) return;
+            event.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
           disabled={uploading || !uploadConfigured}
           className={cn(
             "flex w-full items-center gap-2.5 rounded-lg border border-dashed px-3.5 py-3 text-left text-sm transition-colors",
             "border-input bg-card text-muted-foreground hover:border-primary/50 hover:bg-secondary/50",
+            dragging && "border-primary bg-accent/60 text-foreground",
             (uploading || !uploadConfigured) && "cursor-not-allowed opacity-70"
           )}
         >
@@ -121,9 +146,15 @@ export function DocumentUpload({ id, label, hint, value, onChange, error }) {
           <span className="min-w-0 truncate">
             {uploading
               ? "Uploading…"
-              : uploadConfigured
-                ? "Attach a photo or PDF of your license"
-                : "Uploads disabled — paste a link below"}
+              : !uploadConfigured
+                ? "Uploads disabled — paste a link below"
+                : imagesOnly
+                  ? dragging
+                    ? `Drop your photo to add it`
+                    : "Drop a photo here, or choose from this device"
+                  : dragging
+                    ? "Drop the file to attach it"
+                    : "Drop a photo or PDF here, or choose from this device"}
           </span>
         </button>
       )}
@@ -131,7 +162,7 @@ export function DocumentUpload({ id, label, hint, value, onChange, error }) {
       <input
         ref={inputRef}
         type="file"
-        accept={ACCEPTED.join(",")}
+        accept={accepted.join(",")}
         onChange={pick}
         className="sr-only"
         tabIndex={-1}
@@ -140,8 +171,10 @@ export function DocumentUpload({ id, label, hint, value, onChange, error }) {
 
       {/* Manual URL keeps the form usable when Cloudinary is not configured. */}
       <input
-        aria-label="Credential link"
-        placeholder="…or paste a link to the document"
+        aria-label={imagesOnly ? "Photo link" : "Credential link"}
+        placeholder={
+          imagesOnly ? "…or paste a link to your photo" : "…or paste a link to the document"
+        }
         value={value ?? ""}
         onChange={(event) => {
           setLocalError("");

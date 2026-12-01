@@ -9,7 +9,7 @@ import { PasswordField } from "@/components/forms/PasswordField";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { GoogleButton } from "@/components/auth/GoogleButton";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { safeNext } from "@/lib/auth";
+import { needsRole, safeNext } from "@/lib/auth";
 
 // Read after mount so the form itself stays prerendered.
 const nextTarget = () =>
@@ -26,9 +26,15 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
-  // Already signed in (or just signed in) → go where they were heading.
+  // Already signed in (or just signed in) → go where they were heading. A Google
+  // account with no chosen role is unfinished, so it goes to the picker instead.
   useEffect(() => {
-    if (!loading && user) router.replace(nextTarget());
+    if (!loading && user)
+      router.replace(
+        needsRole(user)
+          ? `/register/complete?next=${encodeURIComponent(nextTarget())}`
+          : nextTarget()
+      );
   }, [loading, user, router]);
 
   const update = (key) => (event) => {

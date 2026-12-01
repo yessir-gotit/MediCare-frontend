@@ -103,7 +103,7 @@ export default function RegisterPage() {
   useEffect(() => {
     // A fresh Google account already has a token but no chosen role yet; the
     // picker at /register/complete is where that decision belongs.
-    if (!loading && user && user.provider !== "google") router.replace(nextTarget());
+    if (!loading && user && user.roleChosen !== false) router.replace(nextTarget());
   }, [loading, user, router]);
 
   const update = (key) => (event) => {
@@ -200,13 +200,16 @@ export default function RegisterPage() {
               onChange={update("email")}
               error={errors.email}
             />
-            <TextField
+            <DocumentUpload
               id="photo"
-              label="Photo URL"
+              label="Photo"
               hint="optional"
-              placeholder="https://…"
+              imagesOnly
               value={form.photo}
-              onChange={update("photo")}
+              onChange={(url) => {
+                setForm((prev) => ({ ...prev, photo: url }));
+                setErrors((prev) => ({ ...prev, photo: undefined }));
+              }}
               error={errors.photo}
             />
           </div>
