@@ -55,7 +55,9 @@ export function SlotFields({ idPrefix = "slot", doctor, value, onChange, errors 
   const today = todayISO();
   const currentMonth = today.slice(0, 7);
   const [month, setMonth] = useState(monthOf(value.date) ?? currentMonth);
-  const slots = slotsForDate(doctor, value.date);
+  // A pick made before midnight stays selectable; it is no longer offered.
+  const chosen = slotsForDate(doctor, value.date);
+  const slots = value.time && !chosen.includes(value.time) ? [...chosen, value.time] : chosen;
   const days = doctor?.availableDays ?? [];
 
   const cells = calendarMonth(month);
