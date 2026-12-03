@@ -1,15 +1,13 @@
 import Link from "next/link";
-import { ArrowRight, Quote, Star } from "lucide-react";
-import { loadFeaturedDoctors, loadPatientStories } from "@/lib/home-loaders";
+import { Quote, Star } from "lucide-react";
+import { loadFeaturedDoctors, loadPatientStories, loadPublicStats } from "@/lib/home-loaders";
+import { STAT_ROWS } from "@/lib/home-data";
+import { BenefitsList } from "@/components/home/BenefitsList";
 import { Reveal } from "@/components/home/Reveal";
 
 function Stars({ rating }) {
   return (
-    <span
-      className="flex items-center gap-0.5"
-      role="img"
-      aria-label={`Rated ${rating} out of 5`}
-    >
+    <span className="flex items-center gap-0.5" role="img" aria-label={`Rated ${rating} out of 5`}>
       {[1, 2, 3, 4, 5].map((star) => (
         <Star
           key={star}
@@ -18,95 +16,124 @@ function Stars({ rating }) {
               ? "h-3.5 w-3.5 fill-primary text-primary"
               : "h-3.5 w-3.5 text-border"
           }
+          aria-hidden="true"
         />
       ))}
     </span>
   );
 }
 
-function StoryCard({ story, index }) {
-  const initial = (story.patient?.[0] ?? "V").toUpperCase();
+async function Activity() {
+  const stats = await loadPublicStats();
+
   return (
-    <Reveal delay={index * 0.08} y={20} className="min-w-0">
-      <figure className="flex h-full flex-col rounded-xl border border-border bg-card p-6">
-        <Quote className="h-6 w-6 text-primary/40" aria-hidden="true" />
-        <blockquote className="mt-4 grow text-[15px] leading-relaxed text-foreground">
-          “{story.quote}”
-        </blockquote>
-        <figcaption className="mt-6 flex items-center gap-3 border-t border-border pt-5">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent font-display text-sm font-semibold text-accent-foreground">
-            {initial}
-          </span>
-          <span className="min-w-0">
-            <span className="block truncate text-sm font-semibold text-foreground">
-              {story.patient}
-            </span>
-            <span className="block truncate text-xs text-muted-foreground">
-              Saw {story.doctor} · {story.specialization}
-            </span>
-          </span>
-          <span className="ml-auto shrink-0">
-            <Stars rating={story.rating} />
-          </span>
-        </figcaption>
-      </figure>
-    </Reveal>
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,471px)_minmax(0,1fr)] lg:gap-6">
+      <div>
+        <h2
+          id="activity-heading"
+          className="display-2 text-foreground text-[2.1rem] leading-[1.06] sm:text-[2.4rem]"
+        >
+          Platform activity
+        </h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {stats
+            ? "Live counts from the platform."
+            : "Live counts are unavailable while the backend is offline."}
+        </p>
+      </div>
+
+      <ul className="grid grid-cols-2 gap-y-5 lg:mt-0.5 lg:grid-cols-4 lg:gap-y-0">
+        {STAT_ROWS.map(({ key, label }, index) => {
+          const value = stats ? stats[key] : null;
+          return (
+            <li
+              key={key}
+              className={"border-border lg:border-l lg:py-1 lg:pl-5" + (index % 2 === 1 ? " max-lg:pl-5" : "")}
+            >
+              <p className="font-display text-[2rem] leading-[1.1] font-medium tracking-[-0.02em] text-foreground tabular-nums">
+                {value === null || value === undefined ? "—" : value.toLocaleString("en-US")}
+              </p>
+              <p className="mt-2 text-[13px] text-muted-foreground lg:mt-3 lg:text-sm">{label}</p>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
 function StoriesEmpty() {
   return (
-    <div className="rounded-xl border border-dashed border-border px-6 py-12 text-center">
+    <div className="mt-4 rounded-xl border border-dashed border-border px-5 py-8">
       <p className="font-display text-lg font-semibold text-foreground">
         Stories appear after real visits
       </p>
-      <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
-        Reviews from completed, paid appointments are published here automatically. Once
-        patients start rating their doctors, this wall fills itself.
+      <p className="mt-1.5 max-w-md text-sm leading-relaxed text-muted-foreground">
+        Reviews from completed, paid appointments are published here automatically.
       </p>
       <Link
         href="/find-doctors"
-        className="mt-5 inline-flex h-10 items-center gap-1.5 rounded-full border border-border px-5 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-accent"
+        className="mt-4 inline-flex h-10 items-center rounded-full border border-border px-5 text-sm font-semibold text-foreground transition-colors hover:bg-soft"
       >
         Book the first visit
-        <ArrowRight className="h-4 w-4" />
       </Link>
     </div>
   );
 }
 
-export async function Stories() {
+async function PatientStories() {
   const featured = await loadFeaturedDoctors(6);
-  const stories = await loadPatientStories(featured ?? [], 3);
+  const stories = await loadPatientStories(featured ?? [], 1);
+  const story = stories[0];
 
   return (
-    <section className="border-t border-border bg-card/60 py-20">
-      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
-        <Reveal>
-          <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-              Only from completed, paid visits
-            </p>
-            <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-              Patients, in their own words
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
-              Every quote below is a real review from the database — tied to a completed
-              appointment, never anonymous, never edited.
-            </p>
-          </div>
-        </Reveal>
+    <div>
+      <h2 id="stories-heading" className="display-2 text-foreground text-[1.8rem] leading-[1.15] sm:text-[2.6rem]">
+        Patient stories
+      </h2>
 
-        <div className="mt-10">
-          {stories.length > 0 ? (
-            <div className="grid gap-5 md:grid-cols-3">
-              {stories.map((story, index) => (
-                <StoryCard key={story.id} story={story} index={index} />
-              ))}
-            </div>
-          ) : (
-            <StoriesEmpty />
-          )}
+      {story ? (
+        <figure className="mt-4 rounded-xl border border-border bg-soft px-4.5 py-4 pb-3.5">
+          <p className="text-[11px] font-semibold tracking-[0.11em] text-foreground uppercase">
+            Verified patient review
+          </p>
+          <blockquote className="mt-3">
+            <p className="font-display text-[19px] leading-[1.35] tracking-[-0.008em] italic text-foreground sm:text-[25px] sm:leading-[1.28]">
+              “{story.quote}”
+            </p>
+          </blockquote>
+          <figcaption className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground sm:text-sm">
+            <span className="font-medium text-foreground">{story.patient}</span>
+            <span aria-hidden="true">·</span>
+            <span>
+              Saw {story.doctor} · {story.specialization}
+            </span>
+            <span className="ml-auto">
+              <Stars rating={story.rating} />
+            </span>
+          </figcaption>
+        </figure>
+      ) : (
+        <StoriesEmpty />
+      )}
+    </div>
+  );
+}
+
+export function Stories() {
+  return (
+    <section className="py-8.5 lg:py-13.5" aria-labelledby="activity-heading">
+      <div className="shell">
+        <Activity />
+        <hr className="mt-7 border-0 border-t border-border lg:mt-9.5" />
+        <div className="mt-8 grid gap-7 lg:mt-10.5 lg:grid-cols-2 lg:gap-17">
+          <PatientStories />
+          <div>
+            <h2 className="display-2 text-foreground text-[1.8rem] leading-[1.15] sm:text-[2.6rem]">
+              Why MediCare Connect?
+            </h2>
+            <BenefitsList />
+          </div>
         </div>
       </div>
     </section>

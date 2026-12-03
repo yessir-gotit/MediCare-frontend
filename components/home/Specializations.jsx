@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {
   ArrowRight,
+  ArrowUpRight,
   Baby,
   Bone,
   Brain,
@@ -9,7 +10,7 @@ import {
   Stethoscope,
 } from "lucide-react";
 import { SPECIALIZATIONS } from "@/lib/home-data";
-import { Reveal } from "@/components/home/Reveal";
+import { cn } from "@/lib/utils";
 
 const ICONS = {
   HeartPulse,
@@ -20,52 +21,77 @@ const ICONS = {
   Stethoscope,
 };
 
+// Rules between cells: 2 columns on mobile, 3 on tablet, one row of 6 on desktop.
+function rule(index) {
+  return cn(
+    index >= 2 && "border-t border-border",
+    "sm:border-t",
+    index < 3 && "sm:border-t-0",
+    "lg:border-t-0 lg:border-l lg:border-border",
+    index === 0 && "lg:border-l-0"
+  );
+}
+
 export function Specializations() {
   return (
-    <section className="py-20">
-      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
-        <Reveal>
-          <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-              Browse by specialty
-            </p>
-            <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-              Find care for what brought you in
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
-              Start with a specialty and narrow down by fee, experience, and ratings — every
-              listing is a verified practitioner.
-            </p>
-          </div>
-        </Reveal>
+    <section
+      id="specialties"
+      className="border-y border-border bg-sage py-6"
+      aria-labelledby="specialties-heading"
+    >
+      <div className="shell">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h2
+            id="specialties-heading"
+            className="display-2 text-foreground scroll-mt-24 text-[clamp(2rem,3vw,2.6rem)] leading-[1.1]"
+          >
+            Browse by specialty
+          </h2>
+          <Link
+            href="/find-doctors"
+            className="hidden min-h-11 items-center gap-2.5 text-[15px] font-medium underline-offset-[6px] hover:underline sm:inline-flex"
+          >
+            All specialties
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
 
-        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-5 grid grid-cols-2 sm:grid-cols-3 lg:mt-6 lg:grid-cols-6">
           {SPECIALIZATIONS.map((spec, index) => {
             const Icon = ICONS[spec.icon] ?? Stethoscope;
             return (
-              <Reveal key={spec.slug} delay={Math.min(index * 0.06, 0.24)} y={20} className="min-w-0">
+              <li key={spec.slug} className={rule(index)}>
                 <Link
                   href={`/find-doctors?specialization=${encodeURIComponent(spec.slug)}`}
-                  className="group flex h-full flex-col rounded-xl border border-border bg-card p-5 transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/5"
+                  className={cn(
+                    "group flex min-h-14 items-center gap-2.5 py-3.5 pr-2 text-[13px]",
+                    "lg:grid lg:min-h-[88px] lg:grid-cols-[minmax(0,1fr)_auto] lg:content-between lg:gap-3.5 lg:gap-x-2 lg:py-2.5 lg:pl-6 lg:pr-3 lg:text-[15px]",
+                    index === 0 && "lg:pl-0"
+                  )}
                 >
-                  <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent text-accent-foreground transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
-                    <Icon className="h-5 w-5" strokeWidth={2} />
+                  <Icon
+                    className="h-[22px] w-[22px] shrink-0 lg:col-span-2 lg:h-6.5 lg:w-6.5"
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 flex-1 leading-[1.3] font-medium group-hover:underline group-hover:underline-offset-4">
+                    {spec.title === "General Medicine" ? (
+                      <>
+                        General{" "}
+                        <span className="whitespace-nowrap">Medicine</span>
+                      </>
+                    ) : (
+                      spec.title
+                    )}
                   </span>
-                  <span className="mt-4 font-display text-lg font-semibold text-foreground">
-                    {spec.title}
-                  </span>
-                  <span className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-                    {spec.blurb}
-                  </span>
-                  <span className="mt-4 flex items-center gap-1 text-sm font-medium text-primary opacity-0 transition-all group-hover:opacity-100">
-                    Browse specialists
-                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                  </span>
+                  <ArrowUpRight
+                    className="h-4 w-4 shrink-0 lg:justify-self-end"
+                    aria-hidden="true"
+                  />
                 </Link>
-              </Reveal>
+              </li>
             );
           })}
-        </div>
+        </ul>
       </div>
     </section>
   );

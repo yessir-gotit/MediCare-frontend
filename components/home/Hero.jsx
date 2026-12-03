@@ -1,259 +1,76 @@
-import Link from "next/link";
-import {
-  ArrowRight,
-  BadgeCheck,
-  CalendarCheck,
-  ChevronRight,
-  Clock,
-  CreditCard,
-  Search,
-  Star,
-  Stethoscope,
-  Users,
-  FileText,
-} from "lucide-react";
-import { loadFeaturedDoctors, loadPublicStats } from "@/lib/home-loaders";
-import { formatFee, formatRating, initials } from "@/lib/api";
-import { Reveal } from "@/components/home/Reveal";
+import Image from "next/image";
+import { ArrowRight, Search, ShieldCheck } from "lucide-react";
 
-const STAT_ROWS = [
-  { key: "totalDoctors", label: "Verified doctors", icon: Stethoscope },
-  { key: "totalPatients", label: "Patients registered", icon: Users },
-  { key: "totalAppointments", label: "Appointments booked", icon: CalendarCheck },
-  { key: "totalReviews", label: "Patient reviews", icon: FileText },
-];
-
-const MINI_STEPS = [
-  { icon: Search, text: "Search verified doctors by specialty and fee" },
-  { icon: CalendarCheck, text: "Pick a day and time, pay with Stripe" },
-  { icon: FileText, text: "Meet your doctor, get your prescription" },
-];
-
-function StatValue({ value }) {
+// Static by design: the first fold never waits on the API, so a cold backend
+// cannot blank the hero. Search is a plain GET form — it works before hydration.
+export function Hero() {
   return (
-    <span className="font-display text-base font-semibold tabular-nums text-foreground">
-      {value === null ? "—" : value.toLocaleString("en-US")}
-    </span>
-  );
-}
+    <section className="pb-11 pt-9 md:pb-12 md:pt-12" aria-labelledby="hero-title">
+      <div className="shell grid items-start gap-7 md:gap-9 lg:grid-cols-[minmax(0,555px)_minmax(0,590px)] lg:justify-between lg:gap-14">
+        <div className="pt-1 lg:pt-6">
+          <p className="eyebrow">Appointment booking in Bangladesh</p>
+          <h1
+            id="hero-title"
+            className="display-1 mt-3.5 text-[clamp(2.4rem,5vw,4.5rem)] leading-[1.05] text-foreground"
+          >
+            Find a doctor.
+            <em className="mt-[0.02em] block font-medium italic tracking-[-0.005em]">
+              Book your visit.
+            </em>
+          </h1>
+          <p className="mt-5 max-w-[25em] text-[17px] leading-[26px] text-muted-foreground">
+            Search verified doctors by name or specialty, compare fees, and pick an appointment
+            that works for you.
+          </p>
 
-function HeroSkeleton() {
-  return (
-    <section className="mx-auto w-full max-w-6xl px-4 pb-20 pt-12 sm:px-6 md:pb-28 md:pt-16">
-      <div className="grid items-center gap-12 lg:grid-cols-[1.05fr_0.95fr]">
-        <div className="space-y-6">
-          <div className="h-7 w-44 animate-pulse rounded-full bg-secondary" />
-          <div className="h-13 w-full max-w-xl animate-pulse rounded-lg bg-secondary" />
-          <div className="h-13 w-4/5 max-w-lg animate-pulse rounded-lg bg-secondary" />
-          <div className="h-5 w-96 max-w-full animate-pulse rounded-md bg-secondary" />
-          <div className="h-11 w-64 animate-pulse rounded-full bg-secondary" />
+          <form
+            role="search"
+            action="/find-doctors"
+            method="get"
+            className="mt-6 flex min-h-15 w-full max-w-[555px] flex-col gap-2 rounded-2xl border border-border bg-card p-1.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30 sm:flex-row sm:items-center sm:gap-1.5 sm:rounded-full"
+          >
+            <label htmlFor="doctor-search" className="sr-only">
+              Doctor name or specialty
+            </label>
+            <span className="flex min-h-12.5 min-w-0 flex-1 items-center gap-3 rounded-xl border border-border bg-card px-3.5 sm:min-h-0 sm:border-0 sm:pl-3 sm:focus-within:ring-0">
+              <Search className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <input
+                id="doctor-search"
+                type="search"
+                name="search"
+                placeholder="Doctor name or specialty"
+                autoComplete="off"
+                spellCheck="false"
+                className="w-full min-w-0 border-0 bg-transparent py-3 text-[17px] text-foreground outline-none placeholder:text-muted-foreground sm:py-2.5"
+              />
+            </span>
+            <button
+              type="submit"
+              className="inline-flex min-h-11.5 shrink-0 items-center justify-center gap-2.5 rounded-full bg-primary px-5 text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary-strong sm:min-h-12"
+            >
+              Search doctors
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </form>
+
+          <p className="mt-4 flex items-center gap-2.5 text-sm text-foreground">
+            <ShieldCheck className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+            Every listed doctor is verified.
+          </p>
         </div>
-        <div className="h-130 w-full animate-pulse rounded-2xl border border-border bg-secondary/60" />
+
+        <figure className="m-0 lg:mt-0">
+          <Image
+            src="/images/consultation.jpg"
+            width={1300}
+            height={867}
+            priority
+            sizes="(max-width: 1024px) 100vw, 590px"
+            alt="A doctor and patient talking during a consultation"
+            className="h-auto w-full rounded-2xl object-cover object-[50%_46%] sm:aspect-[590/430]"
+          />
+        </figure>
       </div>
     </section>
   );
 }
-
-export async function Hero() {
-  const [stats, featured] = await Promise.all([loadPublicStats(), loadFeaturedDoctors(6)]);
-  const doctor = featured?.[0] ?? null;
-
-  return (
-    <section className="mx-auto w-full max-w-6xl px-4 pb-20 pt-12 sm:px-6 md:pb-28 md:pt-16">
-      <div className="grid items-center gap-12 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
-        <div>
-          <Reveal>
-            <p className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-muted-foreground">
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-primary" />
-              </span>
-              Verified doctors across Bangladesh
-            </p>
-          </Reveal>
-
-          <Reveal delay={0.08}>
-            <h1 className="mt-6 font-display text-4xl font-semibold leading-[1.1] tracking-tight text-foreground sm:text-5xl lg:text-[3.4rem]">
-              The right doctor,{" "}
-              <em className="italic text-primary">without the waiting room.</em>
-            </h1>
-          </Reveal>
-
-          <Reveal delay={0.16}>
-            <p className="mt-5 max-w-[52ch] text-base leading-relaxed text-muted-foreground">
-              Search verified specialists by fee, experience, and real patient ratings. Book a
-              slot, pay securely, and receive your prescription — all in one place.
-            </p>
-          </Reveal>
-
-          <Reveal delay={0.24}>
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link
-                href="/find-doctors"
-                className="flex h-11 items-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:bg-primary-strong hover:shadow-md"
-              >
-                Find a doctor
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-              <a
-                href="#how-it-works"
-                className="flex h-11 items-center rounded-full border border-border bg-card px-6 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-accent"
-              >
-                How booking works
-              </a>
-            </div>
-          </Reveal>
-
-          <Reveal delay={0.32}>
-            <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-xs text-muted-foreground">
-              <li className="flex items-center gap-1.5">
-                <BadgeCheck className="h-3.5 w-3.5 text-primary" />
-                Every profile admin-verified
-              </li>
-              <li className="flex items-center gap-1.5">
-                <CreditCard className="h-3.5 w-3.5 text-primary" />
-                Payments secured by Stripe
-              </li>
-              <li className="flex items-center gap-1.5">
-                <CalendarCheck className="h-3.5 w-3.5 text-primary" />
-                Reschedule up to 24 hours before
-              </li>
-            </ul>
-          </Reveal>
-        </div>
-
-        <Reveal delay={0.15} y={18} className="min-w-0">
-          <div className="rounded-2xl border border-border bg-card p-6 shadow-xl shadow-primary/10">
-            {doctor ? (
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex min-w-0 items-center gap-4">
-                  <span className="flex h-13 w-13 shrink-0 items-center justify-center rounded-full bg-primary/10 font-display text-base font-semibold text-primary">
-                    {initials(doctor.doctorName)}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-1.5 truncate font-semibold text-foreground">
-                      <Link
-                        href={`/doctors/${doctor._id}`}
-                        className="truncate transition-colors hover:text-primary hover:underline"
-                      >
-                        {doctor.doctorName}
-                      </Link>
-                      <BadgeCheck className="h-4 w-4 shrink-0 text-primary" aria-label="Verified doctor" />
-                    </p>
-                    <p className="mt-0.5 truncate text-sm text-muted-foreground">
-                      {doctor.specialization}
-                    </p>
-                    <p className="mt-1.5 text-[13px] text-muted-foreground">
-                      <span className="font-medium text-foreground">
-                        {doctor.experience} yrs
-                      </span>{" "}
-                      experience · {formatRating(doctor.avgRating, doctor.totalReviews)}
-                    </p>
-                  </div>
-                </div>
-                <div className="shrink-0 text-right">
-                  <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                    Consultation
-                  </p>
-                  <p className="font-display text-xl font-semibold text-foreground tabular-nums">
-                    {formatFee(doctor.consultationFee)}
-                  </p>
-                  <Link
-                    href={`/doctors/${doctor._id}`}
-                    className="mt-1 inline-flex items-center gap-0.5 text-xs font-medium text-primary transition-colors hover:text-primary-strong"
-                  >
-                    View profile
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
-              </div>
-            ) : (
-              <div className="flex items-start gap-4">
-                <span className="flex h-13 w-13 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <Stethoscope className="h-6 w-6" />
-                </span>
-                <div>
-                  <p className="font-semibold text-foreground">Featured doctors coming soon</p>
-                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                    Run the backend with <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-xs">npm run seed:demo</code>{" "}
-                    to see live doctor profiles and ratings here.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {(doctor?.availableDays?.length > 0 || doctor?.availableSlots?.length > 0) && (
-              <p className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-accent px-2.5 py-1 text-xs font-medium text-accent-foreground">
-                <Clock className="h-3.5 w-3.5" />
-                Next slot: {doctor.availableDays?.[0] ?? "this week"}{" "}
-                {doctor.availableSlots?.[0] ?? "—"}
-              </p>
-            )}
-
-            <div className="my-5 border-t border-border" />
-
-            <div className="flex items-baseline justify-between">
-              <h2 className="text-sm font-semibold text-foreground">This week on MediCare</h2>
-              <span className="text-[11px] text-muted-foreground">live from the platform</span>
-            </div>
-            <ul className="mt-3.5 space-y-2.5">
-              {STAT_ROWS.map((row) => {
-                const Icon = row.icon;
-                const value = stats ? stats[row.key] : null;
-                return (
-                  <li key={row.key} className="flex items-center gap-3 text-sm">
-                    <Icon className="h-4 w-4 text-primary" />
-                    <span className="text-muted-foreground">{row.label}</span>
-                    <span className="ml-auto">
-                      <StatValue value={value} />
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-            {!stats && (
-              <p className="mt-3 text-xs text-muted-foreground">
-                Live stats are unavailable while the backend is offline.
-              </p>
-            )}
-
-            <div className="my-5 border-t border-border" />
-
-            <h2 className="text-sm font-semibold text-foreground">Book in three steps</h2>
-            <ol className="mt-3.5 space-y-3">
-              {MINI_STEPS.map((step, index) => {
-                const Icon = step.icon;
-                return (
-                  <li key={step.text} className="flex items-center gap-3 text-[13px]">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-primary/30 font-display text-xs font-semibold text-primary">
-                      {index + 1}
-                    </span>
-                    <span className="flex items-center gap-2 text-muted-foreground">
-                      <Icon className="h-3.5 w-3.5 text-primary" />
-                      {step.text}
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
-
-            <div className="mt-5 flex items-center justify-between gap-3">
-              <Link
-                href="/find-doctors"
-                className="flex h-10 items-center gap-1.5 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-strong"
-              >
-                Start booking
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-              <span className="text-[11px] text-muted-foreground">
-                Free account · browsing costs nothing
-              </span>
-            </div>
-          </div>
-        </Reveal>
-      </div>
-    </section>
-  );
-}
-
-export { HeroSkeleton };
